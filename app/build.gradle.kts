@@ -169,6 +169,10 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-crashlytics")
+    // Firebase Installations pulls in DataStore 1.1.7, whose libdatastore_shared_counter.so was
+    // built with NDK r25c -> Play "may crash on 16 KB devices" warning. 1.3.0 ships it built
+    // with NDK r27 and 16 KB aligned. Drop this once the Firebase BOM brings >= 1.3.0 itself.
+    implementation("androidx.datastore:datastore-preferences:1.3.0")
 
     testImplementation("junit:junit:4.13.2")
     // android.jar's org.json is a stub in JVM unit tests; use the real implementation
