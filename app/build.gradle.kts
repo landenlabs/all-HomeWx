@@ -32,8 +32,8 @@ android {
         applicationId = "com.landenlabs.all_homewx"
         minSdk = 28 // wxdata's AAR declares minSdk 28 (see wxdata-integration-notes.md)
         targetSdk = 37
-        versionCode = 61115
-        versionName = "6.11.15"
+        versionCode = 61125
+        versionName = "6.11.25"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // GOVEE_API_KEY / WYZE_USER / WYZE_PWD / SUN_API_KEY (the WxData key) are per build type (see buildTypes): debug seeds them
