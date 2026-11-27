@@ -6,6 +6,7 @@
 package com.landenlabs.homewx.model
 
 import com.landenlabs.homewx.alerts.WeatherAlert
+import com.landenlabs.homewx.data.NestThermostat
 import com.landenlabs.homewx.news.NewsItem
 import com.landenlabs.homewx.news.NewsSource
 import com.landenlabs.homewx.rivers.GaugeReading
@@ -53,5 +54,9 @@ data class UiState(
     val weatherAlerts: List<WeatherAlert> = emptyList(),
     val alertsUpdatedAtMillis: Long? = null,
     val alertsSource: String? = null,
+    /** Google Nest thermostats (wxdata flavor only); see HomeWxMonitorService's Nest poller. */
+    val nestThermostats: List<NestThermostat> = emptyList(),
+    val nestUpdatedAtMillis: Long? = null,
+    val nestError: String? = null,
     val errorLog: List<AppErrorEntry> = emptyList()
 )

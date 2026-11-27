@@ -1,0 +1,140 @@
+// ----------------------------------------------------------------------
+// Copyright (c) 2026 LanDen Labs - Dennis Lang
+// https://landenlabs.com
+// ----------------------------------------------------------------------
+
+package com.landenlabs.homewx.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.util.concurrent.TimeUnit
+
+/** One recorded thermostat poll. [hvacStatus] holds from this sample until the next one. */
+data class NestSample(
+    val timestampMillis: Long,
+    val online: Boolean,
+    val temperatureF: Double?,
+    /** Heat/cool targets actually in force (Eco values while Eco is on) - see [NestThermostat.effectiveHeatF]. */
+    val heatSetpointF: Double?,
+    val coolSetpointF: Double?,
+    val mode: NestThermostatMode,
+    val hvacStatus: NestHvacStatus,
+    val ecoActive: Boolean
+)
+
+/**
+ * Plain SQLite time series of Nest thermostat polls - the SDM API has no history, so the strip
+ * chart and the hourly run-time table are built entirely from these samples. Polled every 3
+ * minutes (~480 rows/day per thermostat); keeps [RETENTION_DAYS], pruned on each write.
+ */
+class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE (
+                $COL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                $COL_DEVICE TEXT NOT NULL,
+                $COL_TIMESTAMP INTEGER NOT NULL,
+                $COL_ONLINE INTEGER NOT NULL,
+                $COL_TEMP_F REAL,
+                $COL_HEAT_F REAL,
+                $COL_COOL_F REAL,
+                $COL_MODE TEXT NOT NULL,
+                $COL_HVAC TEXT NOT NULL,
+                $COL_ECO INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX idx_nest_device_time ON $TABLE ($COL_DEVICE, $COL_TIMESTAMP)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        db.execSQL("DROP TABLE IF EXISTS $TABLE")
+        onCreate(db)
+    }
+
+    fun record(thermostat: NestThermostat, timestampMillis: Long) {
+        writableDatabase.insert(
+            TABLE,
+            null,
+            ContentValues().apply {
+                put(COL_DEVICE, thermostat.name)
+                put(COL_TIMESTAMP, timestampMillis)
+                put(COL_ONLINE, if (thermostat.online) 1 else 0)
+                put(COL_TEMP_F, thermostat.temperatureF)
+                put(COL_HEAT_F, thermostat.effectiveHeatF)
+                put(COL_COOL_F, thermostat.effectiveCoolF)
+                put(COL_MODE, thermostat.mode.name)
+                put(COL_HVAC, thermostat.hvacStatus.name)
+                put(COL_ECO, if (thermostat.ecoActive) 1 else 0)
+            }
+        )
+        pruneOlderThanRetention()
+    }
+
+    /** Ascending by time. */
+    fun getHistorySince(deviceName: String, sinceMillis: Long): List<NestSample> {
+        val samples = mutableListOf<NestSample>()
+        readableDatabase.query(
+            TABLE,
+            arrayOf(COL_TIMESTAMP, COL_ONLINE, COL_TEMP_F, COL_HEAT_F, COL_COOL_F, COL_MODE, COL_HVAC, COL_ECO),
+            "$COL_DEVICE = ? AND $COL_TIMESTAMP >= ?",
+            arrayOf(deviceName, sinceMillis.toString()),
+            null, null,
+            "$COL_TIMESTAMP ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                samples.add(
+                    NestSample(
+                        timestampMillis = cursor.getLong(0),
+                        online = cursor.getInt(1) != 0,
+                        temperatureF = cursor.doubleOrNull(2),
+                        heatSetpointF = cursor.doubleOrNull(3),
+                        coolSetpointF = cursor.doubleOrNull(4),
+                        mode = enumValues<NestThermostatMode>().firstOrNull { it.name == cursor.getString(5) }
+                            ?: NestThermostatMode.UNKNOWN,
+                        hvacStatus = enumValues<NestHvacStatus>().firstOrNull { it.name == cursor.getString(6) }
+                            ?: NestHvacStatus.UNKNOWN,
+                        ecoActive = cursor.getInt(7) != 0
+                    )
+                )
+            }
+        }
+        return samples
+    }
+
+    /** Device with the newest sample - used before the first live poll of this app run. */
+    fun getLatestDeviceName(): String? {
+        readableDatabase.query(TABLE, arrayOf(COL_DEVICE), null, null, null, null, "$COL_TIMESTAMP DESC", "1").use { cursor ->
+            return if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }
+
+    private fun Cursor.doubleOrNull(index: Int): Double? = if (isNull(index)) null else getDouble(index)
+
+    private fun pruneOlderThanRetention() {
+        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(RETENTION_DAYS)
+        writableDatabase.delete(TABLE, "$COL_TIMESTAMP < ?", arrayOf(cutoff.toString()))
+    }
+
+    companion object {
+        private const val DB_NAME = "homewx_nest_history.db"
+        private const val DB_VERSION = 1
+        private const val TABLE = "nest_sample"
+        private const val COL_ID = "id"
+        private const val COL_DEVICE = "device_name"
+        private const val COL_TIMESTAMP = "timestamp_millis"
+        private const val COL_ONLINE = "online"
+        private const val COL_TEMP_F = "temp_f"
+        private const val COL_HEAT_F = "heat_setpoint_f"
+        private const val COL_COOL_F = "cool_setpoint_f"
+        private const val COL_MODE = "mode"
+        private const val COL_HVAC = "hvac_status"
+        private const val COL_ECO = "eco"
+        const val RETENTION_DAYS = 30L
+    }
+}

@@ -22,9 +22,12 @@ import androidx.lifecycle.lifecycleScope
 import com.landenlabs.homewx.MainActivity
 import com.landenlabs.homewx.R
 import com.landenlabs.homewx.alerts.AlertRepository
+import com.landenlabs.homewx.BuildConfig
 import com.landenlabs.homewx.data.DailySnapshot
 import com.landenlabs.homewx.data.DailySnapshotStore
 import com.landenlabs.homewx.data.GoveeRepository
+import com.landenlabs.homewx.data.NestApiClient
+import com.landenlabs.homewx.data.NestHistoryStore
 import com.landenlabs.homewx.data.RiverHistoryStore
 import com.landenlabs.homewx.data.SensorHistoryStore
 import com.landenlabs.homewx.data.WeatherMetricsHistoryStore
@@ -76,6 +79,8 @@ class HomeWxMonitorService : LifecycleService() {
     private val newsRepository = NewsRepository()
     private val riverGaugeRepository = RiverGaugeRepository()
     private val riverHistoryStore by lazy { RiverHistoryStore(applicationContext) }
+    private val nestApiClient = NestApiClient { CredentialStore.getNestCredentials(applicationContext) }
+    private val nestHistoryStore by lazy { NestHistoryStore(applicationContext) }
     private val weatherRepository = WeatherRepository(
         location = { HomeLocation.current(applicationContext) },
         activeSource = { WeatherSourceConfig.getActiveSource(applicationContext) },
@@ -368,6 +373,39 @@ class HomeWxMonitorService : LifecycleService() {
                 waitForNextPoll(consecutiveFailures, RIVER_POLL_INTERVAL_MS)
             }
         }
+
+        // Google Nest thermostat (wxdata flavor only). Fixed cadence - deliberately NOT backed off
+        // in Quiet mode like Govee: the hourly run-time bars are only as accurate as the sampling,
+        // so a slower overnight cadence would turn the night's bars into "no data". The SDM API
+        // has no history, so every poll is recorded; NestRunTimeline builds the run intervals.
+        if (BuildConfig.HAS_NEST) lifecycleScope.launch {
+            var consecutiveFailures = 0
+            while (true) {
+                if (CredentialStore.hasNest(applicationContext)) {
+                    try {
+                        val polledAt = System.currentTimeMillis()
+                        val thermostats = withContext(Dispatchers.IO) {
+                            nestApiClient.listThermostats().also { list ->
+                                list.forEach { nestHistoryStore.record(it, polledAt) }
+                            }
+                        }
+                        AppState.uiState.update {
+                            it.copy(nestThermostats = thermostats, nestUpdatedAtMillis = polledAt, nestError = null)
+                        }
+                        consecutiveFailures = 0
+                    } catch (e: Exception) {
+                        consecutiveFailures++
+                        Log.e(TAG, "Nest refresh failed (attempt $consecutiveFailures)", e)
+                        AppState.recordError("Nest", e)
+                        AppState.uiState.update { it.copy(nestError = e.message ?: "Nest refresh failed") }
+                    }
+                } else {
+                    consecutiveFailures = 0
+                    AppState.uiState.update { it.copy(nestThermostats = emptyList(), nestError = null) }
+                }
+                waitForNextPoll(consecutiveFailures, NEST_POLL_INTERVAL_MS)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -589,6 +627,7 @@ class HomeWxMonitorService : LifecycleService() {
         private const val SENSOR_TREND_TOLERANCE_MS = 20 * 60 * 1000L
         private const val NEWS_POLL_INTERVAL_MS = 10 * 60 * 1000L
         private const val RIVER_POLL_INTERVAL_MS = 15 * 60 * 1000L
+        private const val NEST_POLL_INTERVAL_MS = 3 * 60 * 1000L
         /** NWS updates alerts within a minute or two and asks clients not to poll faster than this. */
         private const val ALERT_POLL_INTERVAL_MS = 5 * 60 * 1000L
         private const val RIVER_BACKFILL_MILLIS = 7 * 24 * 60 * 60 * 1000L

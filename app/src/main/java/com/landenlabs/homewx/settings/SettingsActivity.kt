@@ -143,6 +143,9 @@ class SettingsActivity : AppCompatActivity() {
         binding.wxdataEditButton.setOnClickListener { credentialDialogs.showWxData() }
         // The standard flavor has no wxdata AAR, so there is no key to enter.
         binding.wxdataRow.visibility = if (BuildConfig.HAS_WXDATA) View.VISIBLE else View.GONE
+        binding.nestEditButton.setOnClickListener { credentialDialogs.showNest() }
+        // Google Nest thermostat is a wxdata-flavor feature.
+        binding.nestRow.visibility = if (BuildConfig.HAS_NEST) View.VISIBLE else View.GONE
         binding.feedsEditButton.setOnClickListener { credentialDialogs.showFeeds() }
         binding.droughtEditButton.setOnClickListener { credentialDialogs.showDrought() }
         binding.backgroundFolderChooseButton.setOnClickListener { backgroundFolderLauncher.launch(null) }
@@ -706,6 +709,9 @@ class SettingsActivity : AppCompatActivity() {
         setUpWeatherSourceSpinner()
         binding.wxdataStatusText.text = getString(
             if (CredentialStore.hasWxData(this)) R.string.settings_accounts_wxdata_set else R.string.settings_accounts_wxdata_off
+        )
+        binding.nestStatusText.text = getString(
+            if (CredentialStore.hasNest(this)) R.string.settings_accounts_nest_set else R.string.settings_accounts_not_set
         )
         binding.goveeStatusText.text = if (CredentialStore.hasGovee(this)) {
             getString(R.string.settings_accounts_govee_set)

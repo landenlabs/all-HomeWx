@@ -80,6 +80,10 @@ come back on, so it needs no manual on/off.
   custom room names. A sensor can optionally replace the weather provider's reading.
   Tap the SENSORS title under the weather to collapse or expand the list.
 - Nearby USGS river gauges, chosen by ZIP code, with level and flow graphs.
+- Google Nest thermostat tab (**wxdata build only**, not in the Play Store app): indoor
+  temperature, setpoint and when the furnace or AC ran, as a strip chart with shaded run
+  bands or an hourly table whose bars show the minutes the furnace ran. Polled every
+  3 minutes and kept for 30 days. Setup: [docs/setup-nest.md](docs/setup-nest.md).
 - US Drought Monitor map for the state you pick.
 - One or two RSS feeds with thumbnails and an in-panel article viewer, plus a stocks
   widget and an optional Wyze camera tab.
@@ -107,6 +111,7 @@ Open **Settings** (the gear icon) and use **Accounts & Feeds**:
 | Govee sensors | Your Govee API key, needed for the indoor sensor readings. Leave empty to hide them. |
 | Wyze cameras | Your Wyze email and password, used to sign in to the camera tab. Leave empty to hide the tab. |
 | WxData weather | Your WxData API key. Without it WxData is hidden from **Weather source** and Open-Meteo is used. |
+| Google Nest thermostat | wxdata build only. Your Device Access project ID, OAuth client ID and secret, and refresh token; see [docs/setup-nest.md](docs/setup-nest.md). Leave empty to hide the Nest tab. |
 | News feeds | One or two RSS feed URLs (https) and tab names. **Defaults** restores the built-in feeds. |
 | Drought map | The state shown on the Drought tab. Defaults to NH. |
 
@@ -127,12 +132,13 @@ Settings sections cover the rivers ZIP code, brightness and the idle panel.
 
 ```
 ./gradlew assembleStandardDebug   # default: Open-Meteo only, no wxdata AAR
-./gradlew assembleWxdataDebug     # adds the wxdata AAR and its Settings options
+./gradlew assembleWxdataDebug     # adds the wxdata AAR, its Settings options and the Nest tab
 ```
 
 The `standard` flavor (the default) leaves out the wxdata library: Settings has no WxData
 key entry and WxData is never offered as a weather source. The `wxdata` flavor needs
-`app/libs/wxdata-*.aar`.
+`app/libs/wxdata-*.aar`. The Google Nest thermostat tab is also wxdata-only; it is a
+personal build and is not published to the Play Store.
 
 Debug builds can pre-fill the Govee and Wyze credentials from `local.properties`
 (which is not committed):
@@ -142,6 +148,16 @@ GOVEE_API_KEY=...
 WYZE_USER=...
 WYZE_PWD=...
 SUN_API_KEY=...   # the WxData key
+```
+
+wxdata debug builds can also pre-fill the Nest credentials (no other build, and no release
+build, carries them):
+
+```
+NEST_PROJECT_ID=...
+NEST_CLIENT_ID=...
+NEST_CLIENT_SECRET=...
+NEST_REFRESH_TOKEN=...
 ```
 
 Firebase Analytics and Crashlytics are used only when a `google-services.json` is
@@ -169,10 +185,11 @@ marketing.
 | 8 | **Error log** (Settings > Errors) | Automatic | On the tablet only, in memory. It keeps the last 5 errors and is cleared when the app restarts or you tap **Clear** | Not sent anywhere unless you tap **Share**, which opens Android's share sheet so you pick the app and the recipient. Each entry has the time, which feature failed, the error message and the technical details (stack trace). These can include a Govee device name, a news feed name or a server's error text, but never credentials. |
 | 9 | **News, map and web pages** | Automatic | Pages and images cached on the tablet | Loading RSS feeds, articles, map tiles, the TradingView widget and the drought map makes requests to those sites, which see your IP address and may set cookies in the app's web view. |
 | 10 | **Android Auto Backup** | Automatic, if backup is on for the tablet | Your Google Drive backup | Android may back up app settings (including the ZIP code) to your Google account. Encrypted credentials can't be decrypted after a restore, because the Keystore key is not backed up. |
+| 11 | **Google Nest credentials and thermostat history** (wxdata build only, not in the Play Store app) | Optional | Credentials on the tablet only, encrypted with the Android Keystore; readings in a local database for 30 days | The credentials are sent only to Google (`www.googleapis.com`) to get an access token, and that token to Google's Smart Device Management API (`smartdevicemanagement.googleapis.com`) to read your thermostat. Readings are not sent anywhere. |
 
 Google deletes crash reports after 90 days and analytics data after 2 months (Firebase defaults).
 
-**Opting out:** items 1 to 4 can be cleared in **Settings** (leave the field empty, or
+**Opting out:** items 1 to 4 and 11 can be cleared in **Settings** (leave the field empty, or
 **Clear**), and item 8 with **Clear** in **Settings > Errors**. Turn off **Settings > Privacy > Send anonymous usage stats and crash reports** to
 stop Firebase reporting; this also discards crash reports not yet sent and resets the
 analytics ID. Data already sent can't be deleted from the app and expires as above. Builds
@@ -204,6 +221,7 @@ A background-image folder is read only if you pick one in Settings.
 - [ACIS / PRISM](https://www.rcc-acis.org) - weekly rainfall history
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and Esri - base maps
 - [Govee](https://developer.govee.com) - sensor API
+- [Google Nest Device Access](https://developers.google.com/nest/device-access) - thermostat (SDM) API, wxdata build only
 - [TradingView](https://www.tradingview.com) - market overview widget
 
 ---

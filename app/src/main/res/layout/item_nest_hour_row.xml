@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One hour of the Nest table - column weights must match panel_nest.xml's header row. The bar
+     is a timeline of the hour (:00 left, :60 right) filled where the furnace/AC actually ran. -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="36dp"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp">
+
+    <TextView
+        android:id="@+id/nestHourTimeText"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1.1"
+        android:textColor="@color/accent_cool"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        tools:text="9 PM" />
+
+    <TextView
+        android:id="@+id/nestHourTempText"
+        style="@style/forecast_table_cell"
+        android:layout_weight="1"
+        tools:text="69.8°" />
+
+    <TextView
+        android:id="@+id/nestHourSetText"
+        style="@style/forecast_table_cell"
+        android:layout_weight="1.3"
+        tools:text="70°" />
+
+    <TextView
+        android:id="@+id/nestHourModeText"
+        style="@style/forecast_table_cell"
+        android:layout_weight="1.1"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp"
+        tools:text="HEAT" />
+
+    <TextView
+        android:id="@+id/nestHourMinutesText"
+        style="@style/forecast_table_cell"
+        android:layout_weight="1"
+        tools:text="22 m" />
+
+    <com.landenlabs.homewx.ui.RunTimelineBar
+        android:id="@+id/nestHourBar"
+        android:layout_width="0dp"
+        android:layout_height="14dp"
+        android:layout_marginStart="12dp"
+        android:layout_weight="3.5" />
+</LinearLayout>

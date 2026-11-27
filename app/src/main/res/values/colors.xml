@@ -34,4 +34,13 @@
     <color name="alert_minor">#FFD60A</color>
     <color name="alert_unknown">#9AA7B4</color>
     <color name="alert_panel_bg">#EE101826</color>
+
+    <!-- Google Nest tab (wxdata flavor): solid colors for the hourly table bars, translucent
+         "_band" versions for the strip chart's run-state bands behind the temperature lines. -->
+    <color name="nest_heating">#FF7043</color>
+    <color name="nest_cooling">#4FC3F7</color>
+    <color name="nest_heating_band">#55FF7043</color>
+    <color name="nest_cooling_band">#554FC3F7</color>
+    <color name="nest_unknown">#6B7785</color>
+    <color name="nest_bar_track">#26323F</color>
 </resources>

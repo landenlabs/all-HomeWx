@@ -70,4 +70,18 @@
         android:visibility="gone"
         app:tint="@color/text_secondary" />
 
+    <!-- Google Nest thermostat: wxdata flavor only, and only once Nest credentials are set. -->
+    <ImageButton
+        android:id="@+id/nestTabButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/tab_nest_title"
+        android:padding="12dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_thermostat"
+        android:visibility="gone"
+        app:tint="@color/text_secondary" />
+
 </LinearLayout>

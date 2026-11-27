@@ -6,6 +6,7 @@
 package com.landenlabs.homewx.settings
 
 import android.net.Uri
+import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.ArrayAdapter
@@ -14,9 +15,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.landenlabs.homewx.R
+import com.landenlabs.homewx.data.NestCredentials
 import com.landenlabs.homewx.databinding.DialogDroughtBinding
 import com.landenlabs.homewx.databinding.DialogFeedsBinding
 import com.landenlabs.homewx.databinding.DialogGoveeBinding
+import com.landenlabs.homewx.databinding.DialogNestBinding
 import com.landenlabs.homewx.databinding.DialogWxdataBinding
 import com.landenlabs.homewx.databinding.DialogWyzeBinding
 import com.landenlabs.homewx.news.UsStates
@@ -24,7 +27,7 @@ import com.landenlabs.homewx.state.AppState
 import com.landenlabs.homewx.weather.WxDataSupport
 
 /**
- * The Govee / Wyze / RSS-feed / drought-state dialogs opened from Settings > Accounts & Feeds. Unlike the rest of
+ * The Govee / Wyze / Nest / RSS-feed / drought-state dialogs opened from Settings > Accounts & Feeds. Unlike the rest of
  * the Settings screen (auto-saved on close, undoable), each dialog saves immediately on Save and
  * tells the pollers and the News tabs via [AppState.notifyConfigChanged]. [onChanged] lets the
  * Settings screen refresh its status lines.
@@ -71,6 +74,43 @@ class CredentialDialogs(private val activity: AppCompatActivity, private val onC
     private fun wxDataKeyChanged() {
         WxDataSupport.initialize(activity)
         changed()
+    }
+
+    /** Google Nest thermostat - wxdata flavor only (the Settings row is hidden otherwise). All four
+     *  values or none: a partial set can't authenticate. */
+    fun showNest() {
+        val binding = DialogNestBinding.inflate(LayoutInflater.from(activity))
+        val current = CredentialStore.getNestCredentials(activity)
+        binding.nestProjectIdEditText.setText(current.projectId)
+        binding.nestClientIdEditText.setText(current.clientId)
+        binding.nestClientSecretEditText.setText(current.clientSecret)
+        binding.nestRefreshTokenEditText.setText(current.refreshToken)
+        binding.nestDefaultNoteText.visibility = if (CredentialStore.isNestDefault(activity)) View.VISIBLE else View.GONE
+        binding.nestHelpText.movementMethod = LinkMovementMethod.getInstance()
+        val fields = listOf(
+            binding.nestProjectIdEditText, binding.nestClientIdEditText,
+            binding.nestClientSecretEditText, binding.nestRefreshTokenEditText
+        )
+        fields.forEach { field -> field.doAfterTextChanged { field.error = null } }
+
+        dialogBuilder(R.string.cred_nest_title, binding.root)
+            .setNeutralButton(R.string.cred_clear) { _, _ ->
+                CredentialStore.setNestCredentials(activity, NestCredentials("", "", "", ""))
+                changed()
+            }
+            .show()
+            .onSave {
+                val values = fields.map { it.text.toString().trim() }
+                if (values.any { it.isNotEmpty() } && values.any { it.isEmpty() }) {
+                    fields.forEachIndexed { i, field ->
+                        field.error = activity.getString(R.string.cred_nest_all_required).takeIf { values[i].isEmpty() }
+                    }
+                    return@onSave false
+                }
+                CredentialStore.setNestCredentials(activity, NestCredentials(values[0], values[1], values[2], values[3]))
+                changed()
+                true
+            }
     }
 
     fun showWyze() {

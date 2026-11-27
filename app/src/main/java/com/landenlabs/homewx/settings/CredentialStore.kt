@@ -11,6 +11,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import com.landenlabs.homewx.BuildConfig
+import com.landenlabs.homewx.data.NestCredentials
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -18,7 +19,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Govee, Wyze and WxData credentials entered in Settings > Accounts & Feeds. Kept in their own prefs
+ * Govee, Wyze, WxData and Google Nest credentials entered in Settings > Accounts & Feeds. Kept in their own prefs
  * file, separate from [AppSettings], so [com.landenlabs.homewx.data.BackupManager]'s settings
  * export never carries them, and each value is encrypted with an Android Keystore key.
  *
@@ -33,6 +34,10 @@ object CredentialStore {
     private const val KEY_WYZE_USER = "wyze_user"
     private const val KEY_WYZE_PASSWORD = "wyze_password"
     private const val KEY_WXDATA_API_KEY = "wxdata_api_key"
+    private const val KEY_NEST_PROJECT_ID = "nest_project_id"
+    private const val KEY_NEST_CLIENT_ID = "nest_client_id"
+    private const val KEY_NEST_CLIENT_SECRET = "nest_client_secret"
+    private const val KEY_NEST_REFRESH_TOKEN = "nest_refresh_token"
 
     private const val KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "homewx_credentials_key"
@@ -61,6 +66,29 @@ object CredentialStore {
     fun hasWxData(context: Context): Boolean = getWxDataApiKey(context).isNotBlank()
 
     fun isWxDataDefault(context: Context): Boolean = isDefault(context, KEY_WXDATA_API_KEY, BuildConfig.SUN_API_KEY)
+
+    /** Google Nest (SDM) OAuth values - wxdata flavor only ([BuildConfig.HAS_NEST]). Setup steps:
+     *  docs/setup-nest.md. */
+    fun getNestCredentials(context: Context): NestCredentials = NestCredentials(
+        projectId = get(context, KEY_NEST_PROJECT_ID, BuildConfig.NEST_PROJECT_ID),
+        clientId = get(context, KEY_NEST_CLIENT_ID, BuildConfig.NEST_CLIENT_ID),
+        clientSecret = get(context, KEY_NEST_CLIENT_SECRET, BuildConfig.NEST_CLIENT_SECRET),
+        refreshToken = get(context, KEY_NEST_REFRESH_TOKEN, BuildConfig.NEST_REFRESH_TOKEN)
+    )
+
+    fun setNestCredentials(context: Context, credentials: NestCredentials) {
+        set(context, KEY_NEST_PROJECT_ID, credentials.projectId)
+        set(context, KEY_NEST_CLIENT_ID, credentials.clientId)
+        set(context, KEY_NEST_CLIENT_SECRET, credentials.clientSecret)
+        set(context, KEY_NEST_REFRESH_TOKEN, credentials.refreshToken)
+    }
+
+    /** False in the standard flavor regardless of what is stored. */
+    fun hasNest(context: Context): Boolean = BuildConfig.HAS_NEST && getNestCredentials(context).isComplete
+
+    fun isNestDefault(context: Context): Boolean =
+        isDefault(context, KEY_NEST_PROJECT_ID, BuildConfig.NEST_PROJECT_ID) &&
+            isDefault(context, KEY_NEST_REFRESH_TOKEN, BuildConfig.NEST_REFRESH_TOKEN)
 
     fun hasGovee(context: Context): Boolean = getGoveeApiKey(context).isNotBlank()
 

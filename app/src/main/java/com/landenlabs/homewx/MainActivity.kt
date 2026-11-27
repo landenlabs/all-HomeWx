@@ -45,9 +45,11 @@ import com.landenlabs.homewx.ui.NightModePanel
 import com.landenlabs.homewx.news.NewsItem
 import com.landenlabs.homewx.power.ScreenPowerController
 import com.landenlabs.homewx.rivers.RiverGaugeSettings
+import com.landenlabs.homewx.data.NestHistoryStore
 import com.landenlabs.homewx.data.RiverHistoryStore
 import com.landenlabs.homewx.service.HomeWxMonitorService
 import com.landenlabs.homewx.settings.AppSettings
+import com.landenlabs.homewx.settings.CredentialStore
 import com.landenlabs.homewx.settings.IdlePanel
 import com.landenlabs.homewx.settings.IdleSubPanelKeys
 import com.landenlabs.homewx.settings.SettingsActivity
@@ -58,6 +60,7 @@ import com.landenlabs.homewx.ui.ForecastPanel
 import com.landenlabs.homewx.ui.ForecastRange
 import com.landenlabs.homewx.ui.NewsPanel
 import com.landenlabs.homewx.ui.RadarPanel
+import com.landenlabs.homewx.ui.NestPanel
 import com.landenlabs.homewx.ui.RiverGraphsPanel
 import com.landenlabs.homewx.ui.SensorAdapter
 import com.landenlabs.homewx.ui.SensorChartPanel
@@ -97,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sensorGraphsPanel: SensorGraphsPanel
     private lateinit var radarPanel: RadarPanel
     private lateinit var riverGraphsPanel: RiverGraphsPanel
+    private lateinit var nestPanel: NestPanel
     /** Flashing alert icon + the alert list it opens over the weather panel. */
     private lateinit var alertPanel: AlertPanel
     /** Running while the alert list is open; closes it after [ALERT_PANEL_TIMEOUT_MS] with no
@@ -106,6 +110,10 @@ class MainActivity : AppCompatActivity() {
     private val weatherMetricsHistoryStore by lazy { WeatherMetricsHistoryStore(applicationContext) }
     private val dailySnapshotStore by lazy { DailySnapshotStore(applicationContext) }
     private val riverHistoryStore by lazy { RiverHistoryStore(applicationContext) }
+    private val nestHistoryStore by lazy { NestHistoryStore(applicationContext) }
+    /** [com.landenlabs.homewx.model.UiState.nestUpdatedAtMillis] last drawn - the Nest tab only
+     *  re-reads its (up to 30-day) history when a new poll has landed, not on every state tick. */
+    private var nestRenderedFor: Pair<Long?, String?>? = null
 
     private val weatherDateTimeFormat = SimpleDateFormat("dd MMM, EEE hh:mm a", Locale.getDefault())
     private val hourOnlyFormat = SimpleDateFormat("h a", Locale.getDefault())
@@ -242,6 +250,7 @@ class MainActivity : AppCompatActivity() {
         sensorGraphsPanel = SensorGraphsPanel(binding.infoPanelContainer)
         radarPanel = RadarPanel(binding.infoPanelContainer, lifecycleScope, lifecycle)
         riverGraphsPanel = RiverGraphsPanel(binding.infoPanelContainer)
+        nestPanel = NestPanel(binding.infoPanelContainer)
         alertPanel = AlertPanel(binding.alertIcon, binding.alertPanel, onIconClick = ::openAlertPanel, onBack = ::closeAlertPanel)
 
         binding.infoPanelTabBar.newsTabButton.setOnClickListener { selectTab(InfoPanelView.NEWS) }
@@ -249,6 +258,7 @@ class MainActivity : AppCompatActivity() {
         binding.infoPanelTabBar.sensorGraphsTabButton.setOnClickListener { selectTab(InfoPanelView.SENSOR_GRAPHS) }
         binding.infoPanelTabBar.radarTabButton.setOnClickListener { selectTab(InfoPanelView.RADAR) }
         binding.infoPanelTabBar.riversTabButton.setOnClickListener { selectTab(InfoPanelView.RIVERS) }
+        binding.infoPanelTabBar.nestTabButton.setOnClickListener { selectTab(InfoPanelView.NEST) }
         showInfoPanel(InfoPanelView.NEWS)
         // Cycle mode starts on News with no rotation until the first light wake (unchanged); any
         // other idle panel is shown straight away.
@@ -317,6 +327,7 @@ class MainActivity : AppCompatActivity() {
         syncNightOverlay(AppState.uiState.value)
         sensorAdapter.submit(visibleSensors(AppState.uiState.value.sensors))
         updateRiverTabVisibility()
+        updateNestTabVisibility()
         updateWeatherSourceBadge()
         reloadUserBackgrounds()
         if (idleConfig() != lastIdleConfig) {
@@ -347,6 +358,16 @@ class MainActivity : AppCompatActivity() {
         val showRiversTab = RiverGaugeSettings.isEnabled(this) && RiverGaugeSettings.getSelectedGauges(this).isNotEmpty()
         binding.infoPanelTabBar.riversTabButton.visibility = if (showRiversTab) View.VISIBLE else View.GONE
         if (!showRiversTab && currentInfoPanel == InfoPanelView.RIVERS) {
+            selectTab(InfoPanelView.NEWS)
+        }
+    }
+
+    /** The Nest tab exists only in the wxdata flavor, and only once Nest credentials are saved in
+     *  Settings (a separate Activity) - so, like the Rivers tab, re-checking on resume is enough. */
+    private fun updateNestTabVisibility() {
+        val showNestTab = CredentialStore.hasNest(this)
+        binding.infoPanelTabBar.nestTabButton.visibility = if (showNestTab) View.VISIBLE else View.GONE
+        if (!showNestTab && currentInfoPanel == InfoPanelView.NEST) {
             selectTab(InfoPanelView.NEWS)
         }
     }
@@ -714,6 +735,7 @@ class MainActivity : AppCompatActivity() {
             InfoPanelView.SENSOR_CHART -> activeSensorHistoryId?.let { refreshSensorChart(it) }
             InfoPanelView.FORECAST -> refreshForecastPanel()
             InfoPanelView.RIVERS -> refreshRiverGraphs()
+            InfoPanelView.NEST -> refreshNestPanel(force = false)
             else -> Unit
         }
     }
@@ -1106,12 +1128,14 @@ class MainActivity : AppCompatActivity() {
         sensorGraphsPanel.root.visibility = if (panel == InfoPanelView.SENSOR_GRAPHS) View.VISIBLE else View.GONE
         radarPanel.root.visibility = if (panel == InfoPanelView.RADAR) View.VISIBLE else View.GONE
         riverGraphsPanel.root.visibility = if (panel == InfoPanelView.RIVERS) View.VISIBLE else View.GONE
+        nestPanel.root.visibility = if (panel == InfoPanelView.NEST) View.VISIBLE else View.GONE
         if (panel != InfoPanelView.RADAR) radarPanel.stopAnimation()
         when (panel) {
             InfoPanelView.FORECAST -> forecastPanel.resetGraphView()
             InfoPanelView.SENSOR_CHART -> sensorChartPanel.resetView()
             InfoPanelView.SENSOR_GRAPHS -> sensorGraphsPanel.resetView()
             InfoPanelView.RIVERS -> riverGraphsPanel.resetView()
+            InfoPanelView.NEST -> nestPanel.resetView()
             // Only on actually opening the map, not a re-select while it's already showing.
             InfoPanelView.RADAR -> if (previousInfoPanel != InfoPanelView.RADAR) radarPanel.showLayerPicker()
             else -> Unit
@@ -1134,6 +1158,8 @@ class MainActivity : AppCompatActivity() {
             ColorStateList.valueOf(if (panel == InfoPanelView.RADAR) selectedColor else unselectedColor)
         binding.infoPanelTabBar.riversTabButton.imageTintList =
             ColorStateList.valueOf(if (panel == InfoPanelView.RIVERS) selectedColor else unselectedColor)
+        binding.infoPanelTabBar.nestTabButton.imageTintList =
+            ColorStateList.valueOf(if (panel == InfoPanelView.NEST) selectedColor else unselectedColor)
     }
 
     /** Switches the info panel to [panel]. Tab-bar taps pause the auto-cycle via [onUserInteraction]
@@ -1146,6 +1172,7 @@ class MainActivity : AppCompatActivity() {
             InfoPanelView.FORECAST -> refreshForecastPanel()
             InfoPanelView.RADAR -> radarPanel.refresh()
             InfoPanelView.RIVERS -> refreshRiverGraphs()
+            InfoPanelView.NEST -> refreshNestPanel(force = true)
             else -> Unit
         }
     }
@@ -1247,6 +1274,26 @@ class MainActivity : AppCompatActivity() {
                 if (currentInfoPanel != InfoPanelView.RIVERS) return@launch
                 riverGraphsPanel.render(gauge.siteId, levelPoints, flowPoints)
             }
+        }
+    }
+
+    /** Nest tab: the first thermostat's live reading from [AppState] plus its full recorded history
+     *  (async DB read). [force] = tab just opened; otherwise only redraws when a new poll landed. */
+    private fun refreshNestPanel(force: Boolean) {
+        val state = AppState.uiState.value
+        val pollKey = state.nestUpdatedAtMillis to state.nestError
+        if (!force && nestRenderedFor == pollKey) return
+        nestRenderedFor = pollKey
+        val thermostat = state.nestThermostats.firstOrNull()
+        lifecycleScope.launch {
+            val samples = withContext(Dispatchers.IO) {
+                // Before this run's first poll there is no live reading yet - fall back to the
+                // device recorded most recently so the chart still shows history.
+                val deviceName = thermostat?.name ?: nestHistoryStore.getLatestDeviceName()
+                deviceName?.let { nestHistoryStore.getHistorySince(it, 0L) } ?: emptyList()
+            }
+            if (currentInfoPanel != InfoPanelView.NEST) return@launch
+            nestPanel.render(thermostat, samples, state.nestError)
         }
     }
 
@@ -1417,4 +1464,4 @@ class MainActivity : AppCompatActivity() {
 /** Which of the mutually-exclusive views is showing in the info panel. NEWS/FORECAST/
  *  SENSOR_GRAPHS/RADAR are the four tab bar destinations; SENSOR_CHART/ARTICLE are reached other
  *  ways (tapping a sensor row / a news item) and leave the tab bar showing nothing selected. */
-private enum class InfoPanelView { NEWS, SENSOR_CHART, ARTICLE, FORECAST, SENSOR_GRAPHS, RADAR, RIVERS }
+private enum class InfoPanelView { NEWS, SENSOR_CHART, ARTICLE, FORECAST, SENSOR_GRAPHS, RADAR, RIVERS, NEST }

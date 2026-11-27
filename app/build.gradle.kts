@@ -34,14 +34,13 @@ android {
         targetSdk = 37
         versionCode = 61115
         versionName = "6.11.15"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // GOVEE_API_KEY / WYZE_USER / WYZE_PWD / SUN_API_KEY (the WxData key) are per build type (see buildTypes): debug seeds them
         // from local.properties, release ships empty and the user enters them in Settings.
 
-        // Google Nest (SDM) thermostat credentials; see NestApiClient.
-        for (key in listOf("NEST_PROJECT_ID", "NEST_CLIENT_ID", "NEST_CLIENT_SECRET", "NEST_REFRESH_TOKEN")) {
-            buildConfigField("String", key, "\"${localProperties.getProperty(key) ?: ""}\"")
-        }
+        // NEST_* (Google Nest thermostat) fields are set per variant in androidComponents below:
+        // only wxdata debug builds carry the local.properties values.
 
         val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
@@ -97,10 +96,13 @@ android {
             dimension = "weather"
             isDefault = true
             buildConfigField("boolean", "HAS_WXDATA", "false")
+            buildConfigField("boolean", "HAS_NEST", "false")
         }
         create("wxdata") {
             dimension = "weather"
             buildConfigField("boolean", "HAS_WXDATA", "true")
+            // Google Nest thermostat tab, poller and Settings row are wxdata-only.
+            buildConfigField("boolean", "HAS_NEST", "true")
         }
     }
 
@@ -117,6 +119,24 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// Google Nest (SDM) default credentials for CredentialStore. Only the wxdata *debug* variant gets
+// the local.properties values; every other variant (standard, and any release) gets empty strings,
+// so no release bundle ever carries the client secret or the home's refresh token.
+// trim(): java.util.Properties keeps trailing spaces, and a pasted secret with one fails token
+// refresh with "invalid_client".
+androidComponents {
+    onVariants { variant ->
+        val seedFromLocal = variant.flavorName == "wxdata" && variant.buildType == "debug"
+        for (key in listOf("NEST_PROJECT_ID", "NEST_CLIENT_ID", "NEST_CLIENT_SECRET", "NEST_REFRESH_TOKEN")) {
+            val value = if (seedFromLocal) localProperties.getProperty(key)?.trim().orEmpty() else ""
+            variant.buildConfigFields?.put(
+                key,
+                com.android.build.api.variant.BuildConfigField("String", "\"$value\"", null)
+            )
+        }
     }
 }
 
@@ -178,4 +198,8 @@ dependencies {
     // android.jar's org.json is a stub in JVM unit tests; use the real implementation
     // (needed by NestApiClientLiveTest).
     testImplementation("org.json:json:20250517")
+
+    // On-device (instrumented) tests, e.g. NestApiClientDeviceTest.
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

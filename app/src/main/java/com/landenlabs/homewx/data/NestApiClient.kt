@@ -18,6 +18,25 @@ enum class NestHvacStatus { OFF, HEATING, COOLING, UNKNOWN }
 /** ThermostatMode.mode: what the user has the thermostat set to. */
 enum class NestThermostatMode { HEAT, COOL, HEATCOOL, OFF, UNKNOWN }
 
+/** The four Device Access / OAuth values; see docs/setup-nest.md for how to get them. */
+data class NestCredentials(
+    val projectId: String,
+    val clientId: String,
+    val clientSecret: String,
+    val refreshToken: String
+) {
+    val isComplete: Boolean
+        get() = projectId.isNotBlank() && clientId.isNotBlank() && clientSecret.isNotBlank() && refreshToken.isNotBlank()
+
+    companion object {
+        /** The build's defaults - local.properties values in wxdata debug builds, empty otherwise. */
+        fun fromBuildConfig() = NestCredentials(
+            BuildConfig.NEST_PROJECT_ID, BuildConfig.NEST_CLIENT_ID,
+            BuildConfig.NEST_CLIENT_SECRET, BuildConfig.NEST_REFRESH_TOKEN
+        )
+    }
+}
+
 data class NestThermostat(
     val name: String,
     val displayName: String,
@@ -26,8 +45,17 @@ data class NestThermostat(
     val setpointHeatF: Double?,
     val setpointCoolF: Double?,
     val mode: NestThermostatMode,
-    val hvacStatus: NestHvacStatus
-)
+    val hvacStatus: NestHvacStatus,
+    /** ThermostatEco MANUAL_ECO: the normal setpoint trait is absent and these apply instead. */
+    val ecoActive: Boolean = false,
+    val ecoHeatF: Double? = null,
+    val ecoCoolF: Double? = null,
+    val humidityPct: Double? = null
+) {
+    /** The heat target actually in force: the Eco one while Eco is on, else the normal setpoint. */
+    val effectiveHeatF: Double? get() = if (ecoActive) ecoHeatF else setpointHeatF
+    val effectiveCoolF: Double? get() = if (ecoActive) ecoCoolF else setpointCoolF
+}
 
 class NestApiException(message: String) : Exception(message)
 
@@ -37,13 +65,11 @@ class NestApiException(message: String) : Exception(message)
  * Blocking network calls - callers must invoke from a background dispatcher.
  *
  * Auth is OAuth2 with a long-lived refresh token obtained once via the Device Access
- * authorization flow; access tokens (1 hour) are refreshed here on demand.
+ * authorization flow; access tokens (1 hour) are refreshed here on demand. [credentials] is read
+ * on every call, so values saved in Settings take effect without recreating the client.
  */
 class NestApiClient(
-    private val projectId: String = BuildConfig.NEST_PROJECT_ID,
-    private val clientId: String = BuildConfig.NEST_CLIENT_ID,
-    private val clientSecret: String = BuildConfig.NEST_CLIENT_SECRET,
-    private val refreshToken: String = BuildConfig.NEST_REFRESH_TOKEN
+    private val credentials: () -> NestCredentials = { NestCredentials.fromBuildConfig() }
 ) {
 
     private val client = OkHttpClient.Builder()
@@ -53,16 +79,17 @@ class NestApiClient(
 
     private var accessToken: String? = null
     private var accessTokenExpiresAtMillis = 0L
+    /** Credentials the cached [accessToken] was issued for - a change in Settings drops it. */
+    private var accessTokenFor: NestCredentials? = null
 
-    val isConfigured: Boolean
-        get() = projectId.isNotBlank() && clientId.isNotBlank() &&
-            clientSecret.isNotBlank() && refreshToken.isNotBlank()
+    val isConfigured: Boolean get() = credentials().isComplete
 
     fun listThermostats(): List<NestThermostat> {
-        if (!isConfigured) throw NestApiException("Nest credentials not configured in local.properties")
+        val creds = credentials()
+        if (!creds.isComplete) throw NestApiException("Nest credentials not configured")
         val request = Request.Builder()
-            .url("$SDM_URL/enterprises/$projectId/devices")
-            .header("Authorization", "Bearer ${getAccessToken()}")
+            .url("$SDM_URL/enterprises/${creds.projectId}/devices")
+            .header("Authorization", "Bearer ${getAccessToken(creds)}")
             .get()
             .build()
 
@@ -70,7 +97,7 @@ class NestApiClient(
             val body = response.body.string()
             if (!response.isSuccessful) {
                 if (response.code == 401) accessToken = null
-                throw NestApiException("listThermostats failed: HTTP ${response.code} $body")
+                throw NestApiException("listThermostats failed: HTTP ${response.code} ${body.take(300)}")
             }
             val devices = JSONObject(body).optJSONArray("devices") ?: return emptyList()
             return buildList {
@@ -87,7 +114,10 @@ class NestApiClient(
         val traits = item.optJSONObject("traits") ?: JSONObject()
         val ambientC = traits.optJSONObject("sdm.devices.traits.Temperature")
             ?.optDouble("ambientTemperatureCelsius", Double.NaN)
+        val humidity = traits.optJSONObject("sdm.devices.traits.Humidity")
+            ?.optDouble("ambientHumidityPercent", Double.NaN)
         val setpoint = traits.optJSONObject("sdm.devices.traits.ThermostatTemperatureSetpoint")
+        val eco = traits.optJSONObject("sdm.devices.traits.ThermostatEco")
         val mode = traits.optJSONObject("sdm.devices.traits.ThermostatMode")?.optString("mode")
         val hvac = traits.optJSONObject("sdm.devices.traits.ThermostatHvac")?.optString("status")
         val name = item.getString("name")
@@ -104,18 +134,22 @@ class NestApiClient(
             setpointHeatF = setpoint?.optDouble("heatCelsius", Double.NaN)?.celsiusToF(),
             setpointCoolF = setpoint?.optDouble("coolCelsius", Double.NaN)?.celsiusToF(),
             mode = enumOrUnknown(mode, NestThermostatMode.UNKNOWN),
-            hvacStatus = enumOrUnknown(hvac, NestHvacStatus.UNKNOWN)
+            hvacStatus = enumOrUnknown(hvac, NestHvacStatus.UNKNOWN),
+            ecoActive = eco?.optString("mode") == "MANUAL_ECO",
+            ecoHeatF = eco?.optDouble("heatCelsius", Double.NaN)?.celsiusToF(),
+            ecoCoolF = eco?.optDouble("coolCelsius", Double.NaN)?.celsiusToF(),
+            humidityPct = humidity?.takeUnless { it.isNaN() }
         )
     }
 
-    private fun getAccessToken(): String {
+    private fun getAccessToken(creds: NestCredentials): String {
         val cached = accessToken
-        if (cached != null && System.currentTimeMillis() < accessTokenExpiresAtMillis) return cached
+        if (cached != null && accessTokenFor == creds && System.currentTimeMillis() < accessTokenExpiresAtMillis) return cached
 
         val form = FormBody.Builder()
-            .add("client_id", clientId)
-            .add("client_secret", clientSecret)
-            .add("refresh_token", refreshToken)
+            .add("client_id", creds.clientId)
+            .add("client_secret", creds.clientSecret)
+            .add("refresh_token", creds.refreshToken)
             .add("grant_type", "refresh_token")
             .build()
         val request = Request.Builder().url(TOKEN_URL).post(form).build()
@@ -123,13 +157,14 @@ class NestApiClient(
         client.newCall(request).execute().use { response ->
             val body = response.body.string()
             if (!response.isSuccessful) {
-                throw NestApiException("Nest token refresh failed: HTTP ${response.code} $body")
+                throw NestApiException("Nest token refresh failed: HTTP ${response.code} ${body.take(300)}")
             }
             val json = JSONObject(body)
             val token = json.getString("access_token")
             // Refresh a minute early so a call never races the expiry.
             val lifetimeSec = json.optLong("expires_in", 3600L)
             accessToken = token
+            accessTokenFor = creds
             accessTokenExpiresAtMillis = System.currentTimeMillis() + (lifetimeSec - 60L) * 1000L
             return token
         }
