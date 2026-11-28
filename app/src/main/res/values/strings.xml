@@ -21,6 +21,9 @@
     <string name="nest_switch_to_table">Show hourly table</string>
     <string name="nest_switch_to_chart">Show chart</string>
     <string name="nest_legend_indoor">Indoor</string>
+    <string name="nest_legend_outside">Feels</string>
+    <string name="nest_outside_short">out %1$s</string>
+    <string name="nest_header_outside">Feels</string>
     <string name="nest_legend_heating">Heat</string>
     <string name="nest_legend_cooling">Cool</string>
     <string name="nest_set_short">set %1$s</string>

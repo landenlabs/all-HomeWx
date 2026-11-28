@@ -43,4 +43,10 @@
     <color name="nest_cooling_band">#554FC3F7</color>
     <color name="nest_unknown">#6B7785</color>
     <color name="nest_bar_track">#26323F</color>
+    <!-- Nest table "Feels" (outside wind chill / heat index) bands - see NestHourAdapter.feelsColorRes. -->
+    <color name="nest_feels_freezing">#FF80AB</color>
+    <color name="nest_feels_cold">#B388FF</color>
+    <color name="nest_feels_mild">#FFFFFF</color>
+    <color name="nest_feels_warm">#FFEE58</color>
+    <color name="nest_feels_hot">#FF5252</color>
 </resources>

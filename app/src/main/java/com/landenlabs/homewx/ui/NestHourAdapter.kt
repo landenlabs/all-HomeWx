@@ -85,6 +85,10 @@ class NestHourAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             val context = binding.root.context
             binding.nestHourTimeText.text = hourFormat.format(Date(hour.hourStartMillis))
             binding.nestHourTempText.text = hour.avgTemperatureF?.let { NestChartView.formatF(it) } ?: DASH
+            binding.nestHourOutsideText.text = hour.avgOutdoorFeelsF?.let { "${it.roundToInt()}°" } ?: DASH
+            binding.nestHourOutsideText.setTextColor(
+                ContextCompat.getColor(context, hour.avgOutdoorFeelsF?.let { feelsColorRes(it) } ?: R.color.text_secondary)
+            )
             binding.nestHourSetText.text = setpointText(context, hour)
             binding.nestHourModeText.text = when {
                 hour.mode == null -> DASH
@@ -121,6 +125,20 @@ class NestHourAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private const val TYPE_DAY = 0
         private const val TYPE_HOUR = 1
         private const val DASH = "—"
+
+        /** Color band for an outside feels-like value; first match wins (pink below freezing,
+         *  purple cold, white mild, yellow warm, red hot). Uses the rounded value shown in the
+         *  cell, so e.g. "32°" is never pink. */
+        fun feelsColorRes(feelsF: Double): Int {
+            val shown = feelsF.roundToInt()
+            return when {
+                shown < 32 -> R.color.nest_feels_freezing
+                shown < 50 -> R.color.nest_feels_cold
+                shown < 80 -> R.color.nest_feels_mild
+                shown < 90 -> R.color.nest_feels_warm
+                else -> R.color.nest_feels_hot
+            }
+        }
 
         fun formatDuration(millis: Long): String {
             val totalMinutes = (millis / 60_000.0).roundToInt()

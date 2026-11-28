@@ -1293,7 +1293,7 @@ class MainActivity : AppCompatActivity() {
                 deviceName?.let { nestHistoryStore.getHistorySince(it, 0L) } ?: emptyList()
             }
             if (currentInfoPanel != InfoPanelView.NEST) return@launch
-            nestPanel.render(thermostat, samples, state.nestError)
+            nestPanel.render(thermostat, samples, state.currentWeather?.feelsLikeF, state.nestError)
         }
     }
 

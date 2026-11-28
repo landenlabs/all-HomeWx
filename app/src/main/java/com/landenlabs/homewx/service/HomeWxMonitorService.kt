@@ -384,9 +384,10 @@ class HomeWxMonitorService : LifecycleService() {
                 if (CredentialStore.hasNest(applicationContext)) {
                     try {
                         val polledAt = System.currentTimeMillis()
+                        val outdoorFeelsF = currentOutdoorFeelsF(polledAt)
                         val thermostats = withContext(Dispatchers.IO) {
                             nestApiClient.listThermostats().also { list ->
-                                list.forEach { nestHistoryStore.record(it, polledAt) }
+                                list.forEach { nestHistoryStore.record(it, polledAt, outdoorFeelsF) }
                             }
                         }
                         AppState.uiState.update {
@@ -477,6 +478,16 @@ class HomeWxMonitorService : LifecycleService() {
         } else {
             withTimeoutOrNull(delayMs) { merge(AppState.refreshRequested, AppState.configChanged).first() }
         }
+    }
+
+    /** Outside feels-like (wind chill / heat index) to store with a Nest sample - the weather
+     *  provider's own value, not temperatureF, which the indoor-sensor override may have replaced.
+     *  Null when the latest weather reading is older than [NEST_OUTDOOR_MAX_AGE_MS], so a weather
+     *  outage leaves a gap in the outside line instead of a flat stale value. */
+    private fun currentOutdoorFeelsF(nowMillis: Long): Double? {
+        val current = AppState.uiState.value.currentWeather ?: return null
+        if (nowMillis - current.observedAtMillis > NEST_OUTDOOR_MAX_AGE_MS) return null
+        return current.feelsLikeF
     }
 
     /** When the sensor override is on, the selected sensor's own temp/humidity replace the weather provider's in the live display. */
@@ -628,6 +639,7 @@ class HomeWxMonitorService : LifecycleService() {
         private const val NEWS_POLL_INTERVAL_MS = 10 * 60 * 1000L
         private const val RIVER_POLL_INTERVAL_MS = 15 * 60 * 1000L
         private const val NEST_POLL_INTERVAL_MS = 3 * 60 * 1000L
+        private const val NEST_OUTDOOR_MAX_AGE_MS = 2 * 60 * 60 * 1000L
         /** NWS updates alerts within a minute or two and asks clients not to poll faster than this. */
         private const val ALERT_POLL_INTERVAL_MS = 5 * 60 * 1000L
         private const val RIVER_BACKFILL_MILLIS = 7 * 24 * 60 * 60 * 1000L

@@ -38,6 +38,7 @@ class NestPanel(container: ViewGroup) {
     private var periodHours: Int? = 24
     private var lastSamples: List<NestSample> = emptyList()
     private var lastThermostat: NestThermostat? = null
+    private var lastOutdoorFeelsF: Double? = null
 
     init {
         container.addView(root)
@@ -70,9 +71,11 @@ class NestPanel(container: ViewGroup) {
     }
 
     /** [thermostat] = latest live reading (null before the first poll); [samples] = full retained
-     *  history for it, ascending; [error] = last poll error, shown above the chart. */
-    fun render(thermostat: NestThermostat?, samples: List<NestSample>, error: String?) {
+     *  history for it, ascending; [outdoorFeelsF] = current outside feels-like (null if no fresh
+     *  weather); [error] = last poll error, shown above the chart. */
+    fun render(thermostat: NestThermostat?, samples: List<NestSample>, outdoorFeelsF: Double?, error: String?) {
         lastThermostat = thermostat
+        lastOutdoorFeelsF = outdoorFeelsF
         lastSamples = samples
         binding.nestStatusText.text = when {
             error != null -> context.getString(R.string.nest_status_error, error)
@@ -109,7 +112,7 @@ class NestPanel(container: ViewGroup) {
             lastSamples.isNotEmpty() -> context.getString(R.string.nest_ran_today, NestHourAdapter.formatDuration(heatToday))
             else -> ""
         }
-        chartView.setCurrent(lastThermostat, ranToday)
+        chartView.setCurrent(lastThermostat, lastOutdoorFeelsF, ranToday)
 
         if (showTable) {
             tableAdapter.submit(tableRows(since, now))

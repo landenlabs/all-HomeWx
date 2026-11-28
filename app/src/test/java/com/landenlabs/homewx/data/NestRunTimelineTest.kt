@@ -108,6 +108,16 @@ class NestRunTimelineTest {
         assertEquals(72.0, hour.heatSetpointF!!, 1e-9)
     }
 
+    @Test fun hourSummaryAveragesOutsideFeelsLikeIgnoringMissing() {
+        val samples = listOf(
+            sample(0, NestHvacStatus.OFF).copy(outdoorFeelsF = 20.0),
+            sample(3, NestHvacStatus.OFF).copy(outdoorFeelsF = null),
+            sample(6, NestHvacStatus.OFF).copy(outdoorFeelsF = 24.0)
+        )
+        val hour = timeline.hourly(samples, nowMillis = t0 + 9 * min).single()
+        assertEquals(22.0, hour.avgOutdoorFeelsF!!, 1e-9)
+    }
+
     @Test fun dailyTotalsSumHeating() {
         val samples = polls(0, 4, NestHvacStatus.HEATING) + polls(12, 2, NestHvacStatus.OFF)
         val day = timeline.daily(samples, nowMillis = t0 + 18 * min).single()

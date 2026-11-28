@@ -24,6 +24,8 @@ data class BarSlice(val startFraction: Float, val endFraction: Float, val state:
 data class NestHourSummary(
     val hourStartMillis: Long,
     val avgTemperatureF: Double?,
+    /** Mean outside feels-like (wind chill / heat index) over the hour's samples. */
+    val avgOutdoorFeelsF: Double?,
     /** Last value seen in the hour - setpoints/mode are step values, so "last" is what was in force at the end. */
     val heatSetpointF: Double?,
     val coolSetpointF: Double?,
@@ -137,6 +139,7 @@ class NestRunTimeline(
         return NestHourSummary(
             hourStartMillis = hourStart,
             avgTemperatureF = temps.takeIf { it.isNotEmpty() }?.average(),
+            avgOutdoorFeelsF = inHour.mapNotNull { it.outdoorFeelsF }.takeIf { it.isNotEmpty() }?.average(),
             heatSetpointF = lastAtOrBefore?.heatSetpointF,
             coolSetpointF = lastAtOrBefore?.coolSetpointF,
             mode = lastAtOrBefore?.mode,
