@@ -1,0 +1,1094 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Landscape: same content as the portrait layout, but split into two columns side by
+     side to use the extra width instead of one long scroll - sliders don't need to span
+     the full screen width to be usable, so each column is narrower than portrait. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_root"
+    android:orientation="vertical">
+
+    <!-- header row -->
+    <LinearLayout
+        android:id="@+id/settingsHeaderRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:id="@+id/backButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="8dp"
+            android:text="←"
+            android:textColor="@color/text_primary"
+            android:textSize="24sp" />
+
+        <ImageView
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="12dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_launcher" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="@string/settings_title"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/versionInfoText"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="18sp"
+            tools:text="- v6.04.20 Build: 31-Oct-26, DB v6/1" />
+    </LinearLayout>
+
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="24dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:baselineAligned="false">
+
+                <!-- LEFT COLUMN: weather source/refresh + the three sliders -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:paddingStart="24dp"
+                    android:paddingEnd="16dp">
+
+                    <TextView
+                        style="@style/settings_section_header"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/settings_section_weather" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/settings_label"
+                                android:text="@string/settings_weather_source_label" />
+
+                            <Spinner
+                                android:id="@+id/weatherSourceSpinner"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/settings_label"
+                                android:layout_width="wrap_content"
+                                android:text="@string/settings_weather_interval_label" />
+
+                            <EditText
+                                android:id="@+id/weatherIntervalEditText"
+                                android:layout_width="110dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:autofillHints=""
+                                android:inputType="number"
+                                android:maxLength="3"
+                                android:textColor="@color/text_primary"
+                                android:textSize="16sp"
+                                tools:text="30" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/settings_label"
+                                android:layout_width="wrap_content"
+                                android:text="@string/settings_forecast_days_label" />
+
+                            <EditText
+                                android:id="@+id/forecastDaysEditText"
+                                android:layout_width="90dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:autofillHints=""
+                                android:inputType="number"
+                                android:maxLength="2"
+                                android:textColor="@color/text_primary"
+                                android:textSize="16sp"
+                                tools:text="7" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/settings_home_location_label" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/homeZipEditText"
+                            android:layout_width="120dp"
+                            android:layout_height="wrap_content"
+                            android:autofillHints=""
+                            android:inputType="number"
+                            android:maxLength="5"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            tools:text="03079" />
+
+                        <Button
+                            android:id="@+id/homeLocationSetButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:text="@string/settings_home_location_set" />
+
+                        <Button
+                            android:id="@+id/homeLocationResetButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/settings_home_location_reset" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/homeLocationStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="14sp"
+                        tools:text="Using Salem, NH" />
+
+                    <Button
+                        android:id="@+id/homeClearHistoryButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_home_location_clear" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            style="@style/settings_label"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_daily_spline_switch" />
+
+                        <Switch
+                            android:id="@+id/dailySplineSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            style="@style/settings_label"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_weather_notification_switch" />
+
+                        <Switch
+                            android:id="@+id/weatherNotificationSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            style="@style/settings_label"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_dark_map_switch" />
+
+                        <Switch
+                            android:id="@+id/darkMapSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <View style="@style/settings_divider" />
+
+                    <!-- DISPLAY: the three slider controls, grouped together -->
+                    <TextView
+                        style="@style/settings_section_header"
+                        android:text="@string/settings_section_display" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            style="@style/settings_label"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_screen_brightness_label" />
+
+                        <TextView
+                            android:id="@+id/screenBrightnessValueText"
+                            style="@style/settings_value_text"
+                            android:layout_marginStart="8dp"
+                            tools:text="100%" />
+                    </LinearLayout>
+
+                    <SeekBar
+                        android:id="@+id/screenBrightnessSlider"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:max="90" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            style="@style/settings_label"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_night_brightness_label" />
+
+                        <TextView
+                            android:id="@+id/nightBrightnessValueText"
+                            style="@style/settings_value_text"
+                            android:layout_marginStart="8dp"
+                            tools:text="100%" />
+                    </LinearLayout>
+
+                    <SeekBar
+                        android:id="@+id/nightBrightnessSlider"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:max="95" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            style="@style/settings_label"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_light_threshold_label" />
+
+                        <TextView
+                            android:id="@+id/lightThresholdValueText"
+                            style="@style/settings_value_text"
+                            android:layout_marginStart="8dp"
+                            tools:text="8 lux" />
+                    </LinearLayout>
+
+                    <SeekBar
+                        android:id="@+id/lightThresholdSlider"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:max="95" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            style="@style/settings_label"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_background_darken_label" />
+
+                        <TextView
+                            android:id="@+id/backgroundDarkenValueText"
+                            style="@style/settings_value_text"
+                            android:layout_marginStart="8dp"
+                            tools:text="50%" />
+                    </LinearLayout>
+
+                    <SeekBar
+                        android:id="@+id/backgroundDarkenSlider"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:max="100" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/settings_label"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/settings_bg_folder_label" />
+
+                <Button
+                    android:id="@+id/backgroundFolderChooseButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_bg_folder_choose" />
+
+                <Button
+                    android:id="@+id/backgroundFolderClearButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/settings_bg_folder_clear" />
+
+                <Button
+                    android:id="@+id/backgroundFolderHelpButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/settings_bg_folder_help" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/backgroundFolderStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+
+                    <View style="@style/settings_divider" />
+
+                    <!-- SENSOR GRAPHS: rolling-average smoothing tuning for the sensor history charts -->
+                    <TextView
+                        style="@style/settings_section_header"
+                        android:text="@string/settings_section_sensor_graphs" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/settings_label"
+                                android:text="@string/settings_smoothing_window_label" />
+
+                            <EditText
+                                android:id="@+id/smoothingWindowEditText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:autofillHints=""
+                                android:inputType="number"
+                                android:maxLength="3"
+                                android:textColor="@color/text_primary"
+                                android:textSize="16sp"
+                                tools:text="90" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_weight="1"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/settings_label"
+                                android:layout_width="wrap_content"
+                                android:text="@string/settings_flat_threshold_label" />
+
+                            <EditText
+                                android:id="@+id/flatThresholdEditText"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:autofillHints=""
+                                android:inputType="numberDecimal"
+                                android:maxLength="5"
+                                android:textColor="@color/text_primary"
+                                android:textSize="16sp"
+                                tools:text="5.0" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                </LinearLayout>
+
+                <!-- RIGHT COLUMN: daily high/low, sensors, article viewer -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="24dp">
+
+                    <TextView
+                        style="@style/settings_section_header"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/settings_section_daily_extremes" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal"
+                        android:baselineAligned="false">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/settings_label"
+                                android:text="@string/settings_temp_override_switch" />
+
+                            <Switch
+                                android:id="@+id/tempOverrideSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="16dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/settings_label"
+                                android:text="@string/settings_temp_override_sensor_label" />
+
+                            <Spinner
+                                android:id="@+id/tempOverrideSensorSpinner"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <View style="@style/settings_divider" />
+
+                    <!-- SENSORS: collapsed by default (see SettingsActivity#setUpCollapsibleSection) -
+                         together with RIVERS right below it, this is what pushed Errors/Undo below
+                         the fold, since both lists grow with however many devices are configured. -->
+                    <TextView
+                        android:id="@+id/sensorsSectionHeader"
+                        style="@style/settings_section_header"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:text="@string/settings_section_sensors" />
+
+                    <LinearLayout
+                        android:id="@+id/sensorsSectionContent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/sensorVisibilityContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+
+                    <View style="@style/settings_divider" />
+
+                    <!-- RIVERS: placed right after SENSORS (same checkbox + custom-name-on-its-
+                         own-row pattern, same collapse behavior) rather than down by Article Viewer. -->
+                    <TextView
+                        android:id="@+id/riversSectionHeader"
+                        style="@style/settings_section_header"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:text="@string/settings_section_rivers" />
+
+                    <LinearLayout
+                        android:id="@+id/riversSectionContent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:orientation="horizontal"
+                            android:baselineAligned="false">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/settings_label"
+                                    android:text="@string/settings_rivers_enabled_switch" />
+
+                                <Switch
+                                    android:id="@+id/riverGaugesEnabledSwitch"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="16dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/settings_label"
+                                    android:text="@string/settings_rivers_zip_label" />
+
+                                <EditText
+                                    android:id="@+id/riverZipEditText"
+                                    android:layout_width="120dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:autofillHints=""
+                                    android:inputType="number"
+                                    android:maxLength="5"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="16sp"
+                                    tools:text="03079" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/findGaugesButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="start"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/settings_rivers_find_button" />
+
+                        <TextView
+                            android:id="@+id/riverSearchStatusText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
+                            tools:text="Searching for nearby gauges…" />
+
+                        <LinearLayout
+                            android:id="@+id/riverGaugeCheckboxContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+
+                    <View style="@style/settings_divider" />
+
+                    <TextView
+                style="@style/settings_section_header"
+                android:text="@string/settings_section_idle" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_idle_panel_label" />
+
+                    <Spinner
+                        android:id="@+id/idlePanelSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_idle_sub_label" />
+
+                    <Spinner
+                        android:id="@+id/idleSubPanelSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View style="@style/settings_divider" />
+
+            <TextView
+                style="@style/settings_section_header"
+                android:text="@string/settings_section_accounts" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_accounts_govee" />
+
+                    <TextView
+                        android:id="@+id/goveeStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/goveeEditButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_accounts_edit" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_accounts_wyze" />
+
+                    <TextView
+                        android:id="@+id/wyzeStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/wyzeEditButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_accounts_edit" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/wxdataRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_accounts_wxdata" />
+
+                    <TextView
+                        android:id="@+id/wxdataStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/wxdataEditButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_accounts_edit" />
+            </LinearLayout>
+
+            <!-- Google Nest thermostat: wxdata flavor only (hidden from code otherwise). -->
+            <LinearLayout
+                android:id="@+id/nestRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_accounts_nest" />
+
+                    <TextView
+                        android:id="@+id/nestStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/nestEditButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_accounts_edit" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_accounts_feeds" />
+
+                    <TextView
+                        android:id="@+id/feedsStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/feedsEditButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_accounts_edit" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_accounts_drought" />
+
+                    <TextView
+                        android:id="@+id/droughtStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/droughtEditButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_accounts_edit" />
+            </LinearLayout>
+
+            <View style="@style/settings_divider" />
+
+            <TextView
+                        style="@style/settings_section_header"
+                        android:text="@string/settings_section_backup" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/exportButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/settings_export" />
+
+                        <Button
+                            android:id="@+id/importButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:text="@string/settings_import" />
+                    </LinearLayout>
+
+                    <View style="@style/settings_divider" />
+
+                    <TextView
+                        style="@style/settings_section_header"
+                        android:text="@string/settings_section_webview_logging" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            style="@style/settings_label"
+                            android:layout_width="0dp"
+                            android:layout_weight="1"
+                            android:text="@string/settings_webview_logging_switch" />
+
+                        <Switch
+                            android:id="@+id/webviewLoggingSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/webviewLogPathText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp"
+                        tools:text="Log file: /data/user/0/com.landenlabs.all_homewx/files/webview_request_domains.log" />
+            <View style="@style/settings_divider" />
+
+            <!-- PRIVACY: Firebase opt-out; the full data list is behind the footer's Privacy button. -->
+            <TextView
+                style="@style/settings_section_header"
+                android:text="@string/settings_section_privacy" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/settings_label"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/settings_telemetry_switch" />
+
+                <Switch
+                    android:id="@+id/telemetrySwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <View style="@style/settings_divider" />
+
+            <!-- ABOUT: copyright, license and source link. autoLink makes the URLs tappable. -->
+            <TextView
+                style="@style/settings_section_header"
+                android:text="@string/settings_section_about" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/settings_about_copyright"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:autoLink="web"
+                android:linksClickable="true"
+                android:text="@string/settings_about_license"
+                android:textColor="@color/text_secondary"
+                android:textColorLink="@color/accent_cool"
+                android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:autoLink="web"
+                android:linksClickable="true"
+                android:paddingBottom="8dp"
+                android:text="@string/settings_about_source"
+                android:textColor="@color/text_secondary"
+                android:textColorLink="@color/accent_cool"
+                android:textSize="13sp" />
+
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+    <View style="@style/settings_divider" />
+
+    <!-- Fixed footer: stays visible without scrolling regardless of how long the Sensors/Rivers
+         lists get or whether their sections are expanded. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="24dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp">
+
+        <Button
+            android:id="@+id/errorsButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_errors_button_empty" />
+
+        <Button
+            android:id="@+id/undoButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:text="@string/settings_undo" />
+
+        <Button
+            android:id="@+id/privacyButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:text="@string/settings_privacy_button" />
+
+        <Button
+            android:id="@+id/helpButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:text="@string/settings_help_button" />
+    </LinearLayout>
+</LinearLayout>

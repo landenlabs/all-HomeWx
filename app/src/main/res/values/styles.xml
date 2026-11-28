@@ -76,6 +76,66 @@
         <item name="android:background">@color/divider</item>
     </style>
 
+    <!-- Phone settings page (layout/activity_settings.xml only - tablets use the frozen
+         layout-sw600dp copies with the styles above). Smaller text, tighter spacing. -->
+    <style name="settings_phone_label" parent="settings_label">
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="settings_phone_value_text" parent="settings_value_text">
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="settings_phone_status_text">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- Section title; the collapsible ones get a tap ripple + ▸/▾ from SettingsActivity. -->
+    <style name="settings_phone_section_header" parent="settings_section_header">
+        <item name="android:textSize">11sp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+
+    <style name="settings_phone_section_header_collapsible" parent="settings_phone_section_header">
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+
+    <style name="settings_phone_divider" parent="settings_divider">
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:layout_marginBottom">6dp</item>
+    </style>
+
+    <style name="settings_phone_edit_text">
+        <item name="android:layout_width">72dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:autofillHints"></item>
+        <item name="android:inputType">number</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:minHeight">40dp</item>
+    </style>
+
+    <!-- Compact filled button (Material3 default is 48dp tall + 88dp min width). Applied to
+         every Button on the phone settings page via ThemeOverlay.HomeWx.SettingsPhone. -->
+    <style name="settings_phone_button" parent="Widget.Material3.Button">
+        <item name="android:textSize">13sp</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+    </style>
+
     <!-- One of the 4 stacked value rows (high/wind/precip/low) in a forecast day card. -->
     <style name="forecast_table_cell">
         <item name="android:layout_width">0dp</item>

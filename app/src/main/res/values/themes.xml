@@ -15,4 +15,9 @@
         <item name="android:windowBackground">@color/bg_root</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
+
+    <!-- Phone settings page root (layout/activity_settings.xml): compact buttons everywhere. -->
+    <style name="ThemeOverlay.HomeWx.SettingsPhone" parent="">
+        <item name="materialButtonStyle">@style/settings_phone_button</item>
+    </style>
 </resources>

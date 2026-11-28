@@ -174,6 +174,17 @@ class SettingsActivity : AppCompatActivity() {
         setUpRiverGaugesSection()
         setUpCollapsibleSection(binding.sensorsSectionHeader, binding.sensorsSectionContent, getString(R.string.settings_section_sensors))
         setUpCollapsibleSection(binding.riversSectionHeader, binding.riversSectionContent, getString(R.string.settings_section_rivers))
+        // Phone-only collapsible sections - these ids exist only in layout/activity_settings.xml
+        // (tablets keep the frozen layout-sw600dp copies with these groups always open), hence
+        // the nullable bindings.
+        listOf(
+            Triple(binding.accountsSectionHeader, binding.accountsSectionContent, R.string.settings_section_accounts),
+            Triple(binding.backupSectionHeader, binding.backupSectionContent, R.string.settings_section_backup),
+            Triple(binding.webviewSectionHeader, binding.webviewSectionContent, R.string.settings_section_webview_logging),
+            Triple(binding.aboutSectionHeader, binding.aboutSectionContent, R.string.settings_section_about)
+        ).forEach { (header, content, titleRes) ->
+            if (header != null && content != null) setUpCollapsibleSection(header, content, getString(titleRes))
+        }
         bindCurrentValues()
 
         binding.tempOverrideSwitch.setOnCheckedChangeListener { _, checked ->
@@ -184,6 +195,7 @@ class SettingsActivity : AppCompatActivity() {
 
         binding.errorsButton.setOnClickListener { startActivity(Intent(this, ErrorLogActivity::class.java)) }
         binding.privacyButton.setOnClickListener { PrivacyDialog.show(this) }
+        binding.helpButton.setOnClickListener { SettingsHelpDialog.show(this) }
         // Collected live (not just bound once on open) since HomeWxMonitorService keeps polling
         // in the background and can log a new error while this screen is sitting in the foreground.
         lifecycleScope.launch {

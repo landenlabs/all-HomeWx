@@ -1083,5 +1083,12 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
             android:text="@string/settings_privacy_button" />
+
+        <Button
+            android:id="@+id/helpButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:text="@string/settings_help_button" />
     </LinearLayout>
 </LinearLayout>

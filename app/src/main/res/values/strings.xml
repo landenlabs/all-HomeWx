@@ -247,6 +247,62 @@
     <string name="settings_undo">Undo</string>
     <string name="settings_privacy_button">Privacy</string>
     <string name="settings_privacy_title">Privacy</string>
+    <!-- Short labels for the narrow phone settings layout (layout/activity_settings.xml);
+         tablets keep the longer settings_* labels above. -->
+    <string name="settings_weather_interval_label_short">Refresh (min)</string>
+    <string name="settings_home_location_label_short">Home (zip)</string>
+    <string name="settings_daily_spline_switch_short">Smooth graphs</string>
+    <string name="settings_weather_notification_switch_short">Show notification</string>
+    <string name="settings_smoothing_window_label_short">Smooth (min)</string>
+    <string name="settings_temp_override_switch_short">Use sensor temperature</string>
+    <string name="settings_help_button">Help</string>
+    <string name="settings_help_title">Settings help</string>
+    <!-- Settings > Help dialog. Keep in step with what the settings actually do (AppSettings,
+         ScreenPowerController, LightSensorMonitor, NightModePanel, MainActivity idle logic). -->
+    <string name="settings_help_html"><![CDATA[
+<p>Settings save automatically when you leave this screen. <b>Undo</b> puts back the values from when you opened it.</p>
+
+<p><b>WEATHER</b></p>
+<p><b>Weather source</b> - which service supplies current conditions and the forecast.</p>
+<p><b>Refresh interval</b> - minutes between weather updates. Each update is also recorded as history for the Past graphs and daily high/low.</p>
+<p><b>Forecast days</b> - how many days ahead to fetch (1 to 16).</p>
+<p><b>Home location</b> - a ZIP code for the weather, alerts, rain and river lookups. <b>Default</b> goes back to the built-in location. <b>Clear weather history</b> deletes the recorded weather history; indoor sensor and river data are kept.</p>
+<p><b>Smooth graphs (spline)</b> - draws the Daily and Past forecast graphs as smooth curves through each point instead of straight lines between them. It only changes how the line looks, not the values. Past graphs with many points stay straight.</p>
+<p><b>Show notification</b> - keeps a notification with current conditions; expand it to see the next 6 hours.</p>
+<p><b>Dark map theme</b> - dark base map on the Radar tab; off uses the light street map.</p>
+
+<p><b>DISPLAY</b></p>
+<p><b>Screen brightness</b> - brightness while the room is lit (active mode), with the normal layout showing.</p>
+<p><b>Night mode brightness</b> - when the room goes dark the app switches to the large night layout (time, temperature graph, wind or rain). This slider dims that layout\'s text and graph labels so it doesn\'t light up a dark room. It is separate from screen brightness. Tap the night screen to wake the normal layout for 5 minutes.</p>
+<p><b>Active/quiet threshold</b> - room light level (lux, from the light sensor) that switches between modes. Above it is active; it goes quiet once the light drops 5 lux below it, so a flickering light doesn\'t flip back and forth. Move the slider all the way right to stay in night mode all the time.</p>
+<p><b>Darken background image</b> - how much the weather background photo is dimmed so the text over it stays readable.</p>
+<p><b>Your background images</b> - pick a folder of your own photos to use as weather backgrounds instead of the built-in ones. <b>Help</b> explains the file names and image size.</p>
+
+<p><b>SENSOR GRAPHS</b> (indoor sensor charts)</p>
+<p><b>Smoothing window</b> - minutes of readings averaged together to steady a jittery line. Bigger is smoother but slower to show changes.</p>
+<p><b>Flat-range threshold</b> - smoothing only applies where the readings in that window vary by less than this amount. Real rises and drops bigger than this are drawn as recorded, so a genuine trend isn\'t smeared.</p>
+
+<p><b>DAILY HIGH / LOW</b></p>
+<p><b>Use sensor temperature</b> - takes the current temperature and today\'s high/low from the chosen sensor (for example an outdoor sensor) instead of the weather service.</p>
+
+<p><b>IDLE PANEL</b></p>
+<p><b>Show when idle</b> - what the lower panel shows on launch, when the room light comes on, and after 10 minutes with no taps. <b>Cycle</b> starts on News and rotates the tabs every 5 minutes. Any other choice stays on that panel.</p>
+<p><b>Tab</b> - which sub-tab of that panel to open (for example Hourly or Radar).</p>
+
+<p><b>SENSORS / RIVERS</b></p>
+<p>Tick the items to show and give them shorter names. Rivers finds USGS gauges near a ZIP code.</p>
+
+<p><b>ACCOUNTS &amp; FEEDS</b></p>
+<p>Keys and sign-ins for Govee sensors, Wyze cameras, WxData and Nest, plus the two news feeds and the drought map state. Keys and passwords are stored encrypted on this device.</p>
+
+<p><b>BACKUP</b></p>
+<p><b>Export</b> saves all recorded history and settings to one zip file. <b>Import</b> merges a saved zip back in, skipping rows already present, so it is safe to run twice.</p>
+
+<p><b>ARTICLE VIEWER</b></p>
+<p>Logs which web domains news articles load from, for troubleshooting.</p>
+
+<p><b>Errors</b> lists recent problems (red title bar or gear); <b>Privacy</b> explains what data is kept and where it goes.</p>
+]]></string>
     <!-- Mirrors the README "Privacy" section; keep the two in sync. -->
     <string name="privacy_html"><![CDATA[
 <p>HomeWx has no account, no ads and no advertising ID, does not ask for location permission, and does not sell or share data for marketing.</p>
