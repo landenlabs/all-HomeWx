@@ -55,6 +55,8 @@ class NestChartView(private val context: Context) {
     private val watermark: TextView
     private val valuesText: TextView
     private val statusText: TextView
+    /** Indoor/Feels/Heat/Cool color key - hidden in the split-screen panel, shown full screen. */
+    private val legendKey: View
     val view: View
 
     init {
@@ -86,6 +88,8 @@ class NestChartView(private val context: Context) {
         )
         valuesText = builtValuesText
         statusText = builtStatusText
+        legendKey = legendRow.findViewWithTag(LineChartSetup.LEGEND_KEY_TAG)
+        legendKey.visibility = View.GONE
 
         view = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -98,9 +102,15 @@ class NestChartView(private val context: Context) {
 
     fun setOnLongPress(onLongPress: () -> Unit) = LineChartSetup.setOnLongPress(chart, onLongPress)
 
+    fun setLegendVisible(visible: Boolean) {
+        legendKey.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
     /** Live values under the chart: current temp + target in the middle, run state and today's run time at the end. */
     fun setCurrent(thermostat: NestThermostat?, outdoorFeelsF: Double?, ranTodayText: String) {
-        watermark.text = thermostat?.displayName.orEmpty()
+        // Background watermark intentionally blank - the room name ("Living Room Thermostat")
+        // just cluttered the plot behind the lines.
+        watermark.text = ""
         val spans = SpannableStringBuilder()
         thermostat?.temperatureF?.let {
             spans.append(formatF(it), ForegroundColorSpan(ContextCompat.getColor(context, R.color.accent_warm)), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)

@@ -493,6 +493,10 @@ object LineChartSetup {
         return chartFrame to watermark
     }
 
+    /** Tag on [buildLegendRow]'s color-key strip, so a caller can show/hide just the key
+     *  (`legendRow.findViewWithTag<View>(LEGEND_KEY_TAG)`) while keeping the values text. */
+    const val LEGEND_KEY_TAG = "legendKey"
+
     /**
      * Builds the legend row shared by every "one card per entity" dual-axis history chart card:
      * a color-key swatch+label per entry in [legendEntries] (highest priority, never shrinks),
@@ -524,6 +528,7 @@ object LineChartSetup {
         }
 
         val legend = LinearLayout(context).apply {
+            tag = LEGEND_KEY_TAG
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             legendEntries.forEach { (colorRes, label) ->

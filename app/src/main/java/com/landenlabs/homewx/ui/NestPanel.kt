@@ -39,11 +39,14 @@ class NestPanel(container: ViewGroup) {
     private var lastSamples: List<NestSample> = emptyList()
     private var lastThermostat: NestThermostat? = null
     private var lastOutdoorFeelsF: Double? = null
+    /** Non-null while the chart is borrowed into a full-screen dialog (long-press toggles). */
+    private var fullScreenDialog: FullScreenViewDialog? = null
 
     init {
         container.addView(root)
         chartView.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         binding.nestChartContainer.addView(chartView.view)
+        chartView.setOnLongPress(::toggleFullScreen)
         binding.nestTableRecyclerView.layoutManager = LinearLayoutManager(context)
         binding.nestTableRecyclerView.adapter = tableAdapter
 
@@ -66,6 +69,7 @@ class NestPanel(container: ViewGroup) {
 
     /** Called when the tab is shown - drops any pan/zoom and scrolls the table back to "now". */
     fun resetView() {
+        fullScreenDialog?.dismiss()
         chartView.resetView()
         binding.nestTableRecyclerView.scrollToPosition(0)
     }
@@ -84,6 +88,19 @@ class NestPanel(container: ViewGroup) {
         }
         binding.nestStatusText.visibility = if (binding.nestStatusText.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         redraw()
+    }
+
+    /** Long-press: split screen -> full screen with the color legend, and back again. */
+    private fun toggleFullScreen() {
+        fullScreenDialog?.let {
+            it.dismiss()
+            return
+        }
+        chartView.setLegendVisible(true)
+        fullScreenDialog = FullScreenViewDialog(context, chartView.view) {
+            fullScreenDialog = null
+            chartView.setLegendVisible(false)
+        }.also { it.show() }
     }
 
     private fun applyPresentation() {
