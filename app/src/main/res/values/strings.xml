@@ -259,6 +259,8 @@
     <string name="share_nothing">No history to share yet</string>
     <string name="settings_drive_upload">Google Drive daily upload</string>
     <string name="settings_drive_upload_now">Upload now</string>
+    <string name="settings_drive_schedule">Daily upload on or off</string>
+    <string name="drive_status_paused">Daily upload paused - Upload now still works</string>
     <string name="drive_status_not_set">Off - set up Google Drive under Accounts</string>
     <string name="drive_status_never">On - no upload yet</string>
     <string name="drive_status_last">Last upload %1$s</string>

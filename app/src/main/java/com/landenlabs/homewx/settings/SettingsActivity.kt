@@ -178,10 +178,12 @@ class SettingsActivity : AppCompatActivity() {
         if (!BuildConfig.HAS_DRIVE) return
         val enabled = DriveSync.isEnabled(this)
         binding.driveUploadNowButton.isEnabled = enabled
+        binding.driveScheduleSwitch.isEnabled = enabled
         val error = DriveSync.lastError(this)
         val last = DriveSync.lastSuccessMillis(this)
         binding.driveUploadStatusText.text = when {
             !enabled -> getString(R.string.drive_status_not_set)
+            !DriveSync.isScheduleEnabled(this) -> getString(R.string.drive_status_paused)
             error != null -> getString(R.string.drive_status_error, error.take(120))
             last > 0 -> getString(
                 R.string.drive_status_last,
@@ -231,6 +233,14 @@ class SettingsActivity : AppCompatActivity() {
         binding.driveRow.visibility = if (BuildConfig.HAS_DRIVE) View.VISIBLE else View.GONE
         binding.driveUploadRow.visibility = if (BuildConfig.HAS_DRIVE) View.VISIBLE else View.GONE
         binding.driveUploadNowButton.setOnClickListener { uploadToDriveNow() }
+        binding.driveScheduleSwitch.isChecked = DriveSync.isScheduleEnabled(this)
+        // Saved immediately, like the Accounts dialogs (not part of Undo). Turning it back on wakes
+        // the service's upload loop so missed days go up right away.
+        binding.driveScheduleSwitch.setOnCheckedChangeListener { _, checked ->
+            DriveSync.setScheduleEnabled(this, checked)
+            AppState.notifyConfigChanged()
+            bindDriveUploadStatus()
+        }
         binding.feedsEditButton.setOnClickListener { credentialDialogs.showFeeds() }
         binding.droughtEditButton.setOnClickListener { credentialDialogs.showDrought() }
         binding.backgroundFolderChooseButton.setOnClickListener { backgroundFolderLauncher.launch(null) }

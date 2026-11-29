@@ -51,6 +51,8 @@ object DriveSync {
     // The Drive folder id last used and the name it had, so a rename can rename it in place.
     private const val KEY_DEVICE_FOLDER_ID = "device_folder_id"
     private const val KEY_DEVICE_FOLDER_ID_NAME = "device_folder_id_name"
+    // Kept across resetState() too: pausing is a device choice, not tied to the account.
+    private const val KEY_SCHEDULE_ENABLED = "schedule_enabled"
     private const val MANIFEST_FILE = "manifest.json"
     private const val MAX_NAME_LENGTH = 60
     const val ROOT_FOLDER = "HomeWx"
@@ -66,6 +68,13 @@ object DriveSync {
     @Volatile private var client: DriveApiClient? = null
 
     fun isEnabled(context: Context): Boolean = BuildConfig.HAS_DRIVE && CredentialStore.hasDrive(context)
+
+    /** The scheduled (hourly-checked) upload's on/off switch. Off only pauses it: the watermark is
+     *  kept, so turning it back on catches up the missed days (up to [MAX_CATCHUP_DAYS]). */
+    fun isScheduleEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SCHEDULE_ENABLED, true)
+
+    fun setScheduleEnabled(context: Context, enabled: Boolean) =
+        prefs(context).edit { putBoolean(KEY_SCHEDULE_ENABLED, enabled) }
 
     fun lastSuccessMillis(context: Context): Long = prefs(context).getLong(KEY_LAST_SUCCESS_MILLIS, 0L)
 

@@ -1017,6 +1017,14 @@
                                 android:textSize="13sp" />
                         </LinearLayout>
 
+                        <!-- Pauses the scheduled daily upload; credentials, folder and watermark are kept. -->
+                        <Switch
+                            android:id="@+id/driveScheduleSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="12dp"
+                            android:contentDescription="@string/settings_drive_schedule" />
+
                         <Button
                             android:id="@+id/driveUploadNowButton"
                             android:layout_width="wrap_content"

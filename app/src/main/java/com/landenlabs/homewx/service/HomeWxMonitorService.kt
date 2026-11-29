@@ -415,7 +415,8 @@ class HomeWxMonitorService : LifecycleService() {
         if (BuildConfig.HAS_DRIVE) lifecycleScope.launch {
             var consecutiveFailures = 0
             while (true) {
-                if (DriveSync.isEnabled(applicationContext) && DriveSync.hasPending(applicationContext) &&
+                if (DriveSync.isEnabled(applicationContext) && DriveSync.isScheduleEnabled(applicationContext) &&
+                    DriveSync.hasPending(applicationContext) &&
                     AppState.uiState.value.networkReachable
                 ) {
                     try {
