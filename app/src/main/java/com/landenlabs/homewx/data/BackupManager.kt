@@ -27,10 +27,19 @@ object BackupManager {
     data class ImportResult(val rowsAdded: Int, val rowsSkipped: Int, val settingsRestored: Int)
 
     /** A table to round-trip: [keyColumns] is the natural key used to skip rows that already exist;
-     *  [skipColumns] are surrogate autoincrement ids that must not be exported. */
+     *  [skipColumns] are surrogate autoincrement ids that must not be exported. [timeColumn] is the
+     *  epoch-millis column [exportCsvFiles] filters a time range on.
+     *
+     *  [schemaVersion] is the version of the table's exported CSV columns, recorded in the zip and
+     *  Drive manifests. Bump it when the columns change. Rules: new columns go at the end, existing
+     *  ones are never renamed, reordered or changed in meaning/units - readers match columns by
+     *  header name, so an added column breaks nothing. A breaking change also needs a new Drive
+     *  file name (DriveSync) so old readers fail loudly instead of misreading. */
     private class TableSpec(
         val name: String,
         val keyColumns: List<String>,
+        val timeColumn: String,
+        val schemaVersion: Int = 1,
         val skipColumns: Set<String> = setOf("id"),
         val open: (Context) -> SQLiteDatabase
     ) {
@@ -38,12 +47,31 @@ object BackupManager {
     }
 
     private val tables = listOf(
-        TableSpec(SensorHistoryStore.TABLE, listOf("sensor_id", "timestamp_millis")) { SensorHistoryStore(it).writableDatabase },
-        TableSpec(RiverHistoryStore.TABLE, listOf("site_id", "timestamp_millis")) { RiverHistoryStore(it).writableDatabase },
-        TableSpec(WeatherMetricsHistoryStore.TABLE, listOf("timestamp_millis")) { WeatherMetricsHistoryStore(it).writableDatabase },
-        TableSpec(WeatherMetricsHistoryStore.DAILY_TABLE, listOf("day_start_millis")) { WeatherMetricsHistoryStore(it).writableDatabase },
-        TableSpec(DailySnapshotStore.TABLE, listOf("day_start_millis")) { DailySnapshotStore(it).writableDatabase }
+        TableSpec(SensorHistoryStore.TABLE, listOf("sensor_id", "timestamp_millis"), "timestamp_millis") { SensorHistoryStore(it).writableDatabase },
+        TableSpec(RiverHistoryStore.TABLE, listOf("site_id", "timestamp_millis"), "timestamp_millis") { RiverHistoryStore(it).writableDatabase },
+        TableSpec(WeatherMetricsHistoryStore.TABLE, listOf("timestamp_millis"), "timestamp_millis") { WeatherMetricsHistoryStore(it).writableDatabase },
+        TableSpec(WeatherMetricsHistoryStore.DAILY_TABLE, listOf("day_start_millis"), "day_start_millis") { WeatherMetricsHistoryStore(it).writableDatabase },
+        TableSpec(DailySnapshotStore.TABLE, listOf("day_start_millis"), "day_start_millis") { DailySnapshotStore(it).writableDatabase },
+        // Nest is wxdata-only, but the table simply stays empty in the standard flavor.
+        TableSpec(NestHistoryStore.TABLE, listOf("device_name", "timestamp_millis"), "timestamp_millis") { NestHistoryStore(it).writableDatabase }
     )
+
+    /** One plain CSV per table, for sharing / Drive upload (not for [import], which wants the zip). */
+    class CsvExport(val tableName: String, val schemaVersion: Int, val rowCount: Int, val content: ByteArray)
+
+    /**
+     * Each table's rows with [timeColumn][TableSpec.timeColumn] in [fromMillis, toMillis) as CSV
+     * (header + rows, same columns as the zip export). Tables with no rows in the range are left
+     * out. A null range exports everything.
+     */
+    fun exportCsvFiles(context: Context, fromMillis: Long? = null, toMillis: Long? = null): List<CsvExport> =
+        tables.mapNotNull { spec ->
+            val out = java.io.ByteArrayOutputStream()
+            val writer = out.bufferedWriter()
+            val count = spec.open(context).use { writeCsv(it, spec, writer, fromMillis, toMillis) }
+            writer.flush()
+            if (count > 0) CsvExport(spec.name, spec.schemaVersion, count, out.toByteArray()) else null
+        }
 
     private const val SETTINGS_FILE = "settings.json"
     private const val MANIFEST_FILE = "manifest.json"
@@ -54,9 +82,11 @@ object BackupManager {
         var rows = 0
         ZipOutputStream(out.buffered()).use { zip ->
             val counts = JSONObject()
+            val schemas = JSONObject()
             for (spec in tables) {
                 val count = spec.open(context).use { writeTable(it, spec, zip) }
                 counts.put(spec.name, count)
+                schemas.put(spec.name, spec.schemaVersion)
                 rows += count
             }
             zip.putNextEntry(ZipEntry(SETTINGS_FILE))
@@ -69,6 +99,7 @@ object BackupManager {
                 .put("sourceVersion", BuildConfig.VERSION_NAME)
                 .put("exportedAtMillis", System.currentTimeMillis())
                 .put("rowCounts", counts)
+                .put("tableSchemas", schemas)
             zip.putNextEntry(ZipEntry(MANIFEST_FILE))
             zip.write(manifest.toString(2).toByteArray())
             zip.closeEntry()
@@ -106,8 +137,22 @@ object BackupManager {
     private fun writeTable(db: SQLiteDatabase, spec: TableSpec, zip: ZipOutputStream): Int {
         zip.putNextEntry(ZipEntry(spec.csvFile))
         val writer = zip.bufferedWriter()
+        val count = writeCsv(db, spec, writer, null, null)
+        writer.flush() // not close() - that would close the zip itself
+        zip.closeEntry()
+        return count
+    }
+
+    private fun writeCsv(db: SQLiteDatabase, spec: TableSpec, writer: java.io.Writer, fromMillis: Long?, toMillis: Long?): Int {
+        val where = listOfNotNull(
+            fromMillis?.let { "${spec.timeColumn} >= $it" },
+            toMillis?.let { "${spec.timeColumn} < $it" }
+        )
+        val sql = "SELECT * FROM ${spec.name}" +
+            (if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")) +
+            " ORDER BY ${spec.timeColumn}"
         var count = 0
-        db.rawQuery("SELECT * FROM ${spec.name}", null).use { cursor ->
+        db.rawQuery(sql, null).use { cursor ->
             val columns = cursor.columnNames.filter { it !in spec.skipColumns }
             writer.write(columns.joinToString(",") + "\n")
             while (cursor.moveToNext()) {
@@ -115,8 +160,6 @@ object BackupManager {
                 count++
             }
         }
-        writer.flush() // not close() - that would close the zip itself
-        zip.closeEntry()
         return count
     }
 
@@ -124,6 +167,11 @@ object BackupManager {
         val rows = Csv.parse(csv)
         if (rows.isEmpty()) return 0 to 0
         val header = rows.first()
+        // Columns this database doesn't have (an export from a newer app whose table gained
+        // columns) are dropped rather than failing every row's insert.
+        val known = db.rawQuery("PRAGMA table_info(${spec.name})", null).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(c.getColumnIndexOrThrow("name"))) }
+        }
         val existing = db.compileStatement(
             "SELECT COUNT(*) FROM ${spec.name} WHERE " + spec.keyColumns.joinToString(" AND ") { "$it = ?" }
         )
@@ -133,7 +181,7 @@ object BackupManager {
         try {
             for (row in rows.drop(1)) {
                 if (row.size != header.size) { skipped++; continue }
-                val byColumn = header.zip(row).toMap()
+                val byColumn = header.zip(row).toMap().filterKeys { it in known }
                 spec.keyColumns.forEachIndexed { i, col -> existing.bindString(i + 1, byColumn[col] ?: "") }
                 if (existing.simpleQueryForLong() > 0) { skipped++; continue }
                 val values = ContentValues()

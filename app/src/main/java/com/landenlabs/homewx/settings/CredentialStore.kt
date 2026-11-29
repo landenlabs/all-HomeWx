@@ -11,6 +11,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import com.landenlabs.homewx.BuildConfig
+import com.landenlabs.homewx.data.GoogleOAuthCredentials
 import com.landenlabs.homewx.data.NestCredentials
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -38,6 +39,9 @@ object CredentialStore {
     private const val KEY_NEST_CLIENT_ID = "nest_client_id"
     private const val KEY_NEST_CLIENT_SECRET = "nest_client_secret"
     private const val KEY_NEST_REFRESH_TOKEN = "nest_refresh_token"
+    private const val KEY_DRIVE_CLIENT_ID = "drive_client_id"
+    private const val KEY_DRIVE_CLIENT_SECRET = "drive_client_secret"
+    private const val KEY_DRIVE_REFRESH_TOKEN = "drive_refresh_token"
 
     private const val KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "homewx_credentials_key"
@@ -89,6 +93,34 @@ object CredentialStore {
     fun isNestDefault(context: Context): Boolean =
         isDefault(context, KEY_NEST_PROJECT_ID, BuildConfig.NEST_PROJECT_ID) &&
             isDefault(context, KEY_NEST_REFRESH_TOKEN, BuildConfig.NEST_REFRESH_TOKEN)
+
+    /** Google Drive upload (drive.file scope) as entered - a blank client ID/secret means "use the
+     *  Nest OAuth client", see [getDriveCredentials]. wxdata flavor only ([BuildConfig.HAS_DRIVE]). */
+    fun getDriveCredentialsRaw(context: Context): GoogleOAuthCredentials = GoogleOAuthCredentials(
+        clientId = get(context, KEY_DRIVE_CLIENT_ID, BuildConfig.DRIVE_CLIENT_ID),
+        clientSecret = get(context, KEY_DRIVE_CLIENT_SECRET, BuildConfig.DRIVE_CLIENT_SECRET),
+        refreshToken = get(context, KEY_DRIVE_REFRESH_TOKEN, BuildConfig.DRIVE_REFRESH_TOKEN)
+    )
+
+    /** The credentials actually used: the Drive refresh token is normally minted with the same
+     *  Google Cloud OAuth client as Nest (docs/setup-drive.md), so blank client fields fall back to Nest's. */
+    fun getDriveCredentials(context: Context): GoogleOAuthCredentials {
+        val raw = getDriveCredentialsRaw(context)
+        if (raw.clientId.isNotBlank() && raw.clientSecret.isNotBlank()) return raw
+        val nest = getNestCredentials(context)
+        return raw.copy(clientId = nest.clientId, clientSecret = nest.clientSecret)
+    }
+
+    fun setDriveCredentials(context: Context, credentials: GoogleOAuthCredentials) {
+        set(context, KEY_DRIVE_CLIENT_ID, credentials.clientId)
+        set(context, KEY_DRIVE_CLIENT_SECRET, credentials.clientSecret)
+        set(context, KEY_DRIVE_REFRESH_TOKEN, credentials.refreshToken)
+    }
+
+    /** False in the standard flavor regardless of what is stored. */
+    fun hasDrive(context: Context): Boolean = BuildConfig.HAS_DRIVE && getDriveCredentials(context).isComplete
+
+    fun isDriveDefault(context: Context): Boolean = isDefault(context, KEY_DRIVE_REFRESH_TOKEN, BuildConfig.DRIVE_REFRESH_TOKEN)
 
     fun hasGovee(context: Context): Boolean = getGoveeApiKey(context).isNotBlank()
 

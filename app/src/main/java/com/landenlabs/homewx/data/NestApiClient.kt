@@ -6,7 +6,6 @@
 package com.landenlabs.homewx.data
 
 import com.landenlabs.homewx.BuildConfig
-import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -27,6 +26,8 @@ data class NestCredentials(
 ) {
     val isComplete: Boolean
         get() = projectId.isNotBlank() && clientId.isNotBlank() && clientSecret.isNotBlank() && refreshToken.isNotBlank()
+
+    val oauth: GoogleOAuthCredentials get() = GoogleOAuthCredentials(clientId, clientSecret, refreshToken)
 
     companion object {
         /** The build's defaults - local.properties values in wxdata debug builds, empty otherwise. */
@@ -77,10 +78,7 @@ class NestApiClient(
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
-    private var accessToken: String? = null
-    private var accessTokenExpiresAtMillis = 0L
-    /** Credentials the cached [accessToken] was issued for - a change in Settings drops it. */
-    private var accessTokenFor: NestCredentials? = null
+    private val accessToken = GoogleAccessToken(client, "Nest")
 
     val isConfigured: Boolean get() = credentials().isComplete
 
@@ -89,14 +87,14 @@ class NestApiClient(
         if (!creds.isComplete) throw NestApiException("Nest credentials not configured")
         val request = Request.Builder()
             .url("$SDM_URL/enterprises/${creds.projectId}/devices")
-            .header("Authorization", "Bearer ${getAccessToken(creds)}")
+            .header("Authorization", "Bearer ${accessToken.get(creds.oauth)}")
             .get()
             .build()
 
         client.newCall(request).execute().use { response ->
             val body = response.body.string()
             if (!response.isSuccessful) {
-                if (response.code == 401) accessToken = null
+                if (response.code == 401) accessToken.invalidate()
                 throw NestApiException("listThermostats failed: HTTP ${response.code} ${body.take(300)}")
             }
             val devices = JSONObject(body).optJSONArray("devices") ?: return emptyList()
@@ -142,37 +140,8 @@ class NestApiClient(
         )
     }
 
-    private fun getAccessToken(creds: NestCredentials): String {
-        val cached = accessToken
-        if (cached != null && accessTokenFor == creds && System.currentTimeMillis() < accessTokenExpiresAtMillis) return cached
-
-        val form = FormBody.Builder()
-            .add("client_id", creds.clientId)
-            .add("client_secret", creds.clientSecret)
-            .add("refresh_token", creds.refreshToken)
-            .add("grant_type", "refresh_token")
-            .build()
-        val request = Request.Builder().url(TOKEN_URL).post(form).build()
-
-        client.newCall(request).execute().use { response ->
-            val body = response.body.string()
-            if (!response.isSuccessful) {
-                throw NestApiException("Nest token refresh failed: HTTP ${response.code} ${body.take(300)}")
-            }
-            val json = JSONObject(body)
-            val token = json.getString("access_token")
-            // Refresh a minute early so a call never races the expiry.
-            val lifetimeSec = json.optLong("expires_in", 3600L)
-            accessToken = token
-            accessTokenFor = creds
-            accessTokenExpiresAtMillis = System.currentTimeMillis() + (lifetimeSec - 60L) * 1000L
-            return token
-        }
-    }
-
     companion object {
         private const val SDM_URL = "https://smartdevicemanagement.googleapis.com/v1"
-        private const val TOKEN_URL = "https://www.googleapis.com/oauth2/v4/token"
         private const val THERMOSTAT_TYPE = "sdm.devices.types.THERMOSTAT"
     }
 }

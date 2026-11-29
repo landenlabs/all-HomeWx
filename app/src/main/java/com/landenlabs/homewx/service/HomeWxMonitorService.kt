@@ -26,6 +26,7 @@ import com.landenlabs.homewx.BuildConfig
 import com.landenlabs.homewx.data.DailySnapshot
 import com.landenlabs.homewx.data.DailySnapshotStore
 import com.landenlabs.homewx.data.GoveeRepository
+import com.landenlabs.homewx.data.DriveSync
 import com.landenlabs.homewx.data.NestApiClient
 import com.landenlabs.homewx.data.NestHistoryStore
 import com.landenlabs.homewx.data.RiverHistoryStore
@@ -407,6 +408,31 @@ class HomeWxMonitorService : LifecycleService() {
                 waitForNextPoll(consecutiveFailures, NEST_POLL_INTERVAL_MS)
             }
         }
+
+        // Daily CSV upload to Google Drive (wxdata flavor only). Checked hourly - and right after a
+        // config change, so saving the Drive credentials uploads straight away - but only does
+        // network work once a whole day is waiting; DriveSync keeps the watermark.
+        if (BuildConfig.HAS_DRIVE) lifecycleScope.launch {
+            var consecutiveFailures = 0
+            while (true) {
+                if (DriveSync.isEnabled(applicationContext) && DriveSync.hasPending(applicationContext) &&
+                    AppState.uiState.value.networkReachable
+                ) {
+                    try {
+                        val result = DriveSync.upload(applicationContext, includeToday = false)
+                        Log.i(TAG, "Drive upload: $result")
+                        consecutiveFailures = 0
+                    } catch (e: Exception) {
+                        consecutiveFailures++
+                        Log.e(TAG, "Drive upload failed (attempt $consecutiveFailures)", e)
+                        AppState.recordError("Google Drive", e)
+                    }
+                } else {
+                    consecutiveFailures = 0
+                }
+                waitForNextPoll(consecutiveFailures, DRIVE_CHECK_INTERVAL_MS)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -639,6 +665,7 @@ class HomeWxMonitorService : LifecycleService() {
         private const val NEWS_POLL_INTERVAL_MS = 10 * 60 * 1000L
         private const val RIVER_POLL_INTERVAL_MS = 15 * 60 * 1000L
         private const val NEST_POLL_INTERVAL_MS = 3 * 60 * 1000L
+        private const val DRIVE_CHECK_INTERVAL_MS = 60L * 60L * 1000L
         private const val NEST_OUTDOOR_MAX_AGE_MS = 2 * 60 * 60 * 1000L
         /** NWS updates alerts within a minute or two and asks clients not to poll faster than this. */
         private const val ALERT_POLL_INTERVAL_MS = 5 * 60 * 1000L

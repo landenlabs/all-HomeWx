@@ -130,7 +130,7 @@ class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
     companion object {
         private const val DB_NAME = "homewx_nest_history.db"
         private const val DB_VERSION = 2
-        private const val TABLE = "nest_sample"
+        internal const val TABLE = "nest_sample"
         private const val COL_ID = "id"
         private const val COL_DEVICE = "device_name"
         private const val COL_TIMESTAMP = "timestamp_millis"

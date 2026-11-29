@@ -33,6 +33,7 @@ import com.landenlabs.homewx.BuildConfig
 import com.landenlabs.homewx.R
 import com.landenlabs.homewx.Telemetry
 import com.landenlabs.homewx.data.DailySnapshotStore
+import com.landenlabs.homewx.data.DriveSync
 import com.landenlabs.homewx.data.WeatherMetricsHistoryStore
 import com.landenlabs.homewx.databinding.ActivitySettingsBinding
 import com.landenlabs.homewx.model.SensorReading
@@ -115,6 +116,84 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** Writes one CSV per non-empty history table to cache/share/ and opens the share sheet
+     *  (email, Drive, Slack, ...). The staging folder is wiped each time, so only the latest
+     *  share's files are ever exposed through the FileProvider. */
+    private fun shareCsvFiles() {
+        lifecycleScope.launch {
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(java.util.Date())
+            val uris = try {
+                withContext(Dispatchers.IO) {
+                    val dir = java.io.File(cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+                    BackupManager.exportCsvFiles(this@SettingsActivity).map { export ->
+                        val file = java.io.File(dir, "HomeWx-${export.tableName}-$stamp.csv")
+                        file.writeBytes(export.content)
+                        androidx.core.content.FileProvider.getUriForFile(this@SettingsActivity, "$packageName.fileprovider", file)
+                    }
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this@SettingsActivity, getString(R.string.backup_failed, e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            if (uris.isEmpty()) {
+                Toast.makeText(this@SettingsActivity, R.string.share_nothing, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "text/csv"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_subject, stamp))
+                // ClipData carries the read grant to the chosen app on API 29+ share sheets.
+                clipData = android.content.ClipData.newRawUri(null, uris.first()).apply {
+                    uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                startActivity(Intent.createChooser(send, getString(R.string.share_chooser_title)))
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(this@SettingsActivity, getString(R.string.backup_failed, e.message ?: "no app to share with"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun uploadToDriveNow() {
+        binding.driveUploadNowButton.isEnabled = false
+        binding.driveUploadStatusText.text = getString(R.string.drive_status_uploading)
+        lifecycleScope.launch {
+            val message = try {
+                val r = DriveSync.upload(this@SettingsActivity, includeToday = true)
+                if (r.filesUploaded == 0) getString(R.string.drive_upload_nothing)
+                else getString(R.string.drive_upload_done, r.filesUploaded, r.rowsUploaded, r.daysUploaded)
+            } catch (e: Exception) {
+                AppState.recordError("Google Drive", e)
+                getString(R.string.drive_upload_failed, e.message ?: e.javaClass.simpleName)
+            }
+            Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_LONG).show()
+            bindDriveUploadStatus()
+        }
+    }
+
+    private fun bindDriveUploadStatus() {
+        if (!BuildConfig.HAS_DRIVE) return
+        val enabled = DriveSync.isEnabled(this)
+        binding.driveUploadNowButton.isEnabled = enabled
+        val error = DriveSync.lastError(this)
+        val last = DriveSync.lastSuccessMillis(this)
+        binding.driveUploadStatusText.text = when {
+            !enabled -> getString(R.string.drive_status_not_set)
+            error != null -> getString(R.string.drive_status_error, error.take(120))
+            last > 0 -> getString(
+                R.string.drive_status_last,
+                android.text.format.DateUtils.getRelativeDateTimeString(
+                    this, last, android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                    android.text.format.DateUtils.WEEK_IN_MILLIS, 0
+                )
+            )
+            else -> getString(R.string.drive_status_never)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
@@ -130,6 +209,7 @@ class SettingsActivity : AppCompatActivity() {
             exportLauncher.launch("HomeWx-export-$stamp.zip")
         }
         binding.importButton.setOnClickListener { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }
+        binding.shareButton.setOnClickListener { shareCsvFiles() }
 
         binding.homeLocationSetButton.setOnClickListener { onSetHomeLocationClicked() }
         binding.homeLocationResetButton.setOnClickListener {
@@ -146,6 +226,11 @@ class SettingsActivity : AppCompatActivity() {
         binding.nestEditButton.setOnClickListener { credentialDialogs.showNest() }
         // Google Nest thermostat is a wxdata-flavor feature.
         binding.nestRow.visibility = if (BuildConfig.HAS_NEST) View.VISIBLE else View.GONE
+        binding.driveEditButton.setOnClickListener { credentialDialogs.showDrive() }
+        // Google Drive daily upload is wxdata-only too.
+        binding.driveRow.visibility = if (BuildConfig.HAS_DRIVE) View.VISIBLE else View.GONE
+        binding.driveUploadRow.visibility = if (BuildConfig.HAS_DRIVE) View.VISIBLE else View.GONE
+        binding.driveUploadNowButton.setOnClickListener { uploadToDriveNow() }
         binding.feedsEditButton.setOnClickListener { credentialDialogs.showFeeds() }
         binding.droughtEditButton.setOnClickListener { credentialDialogs.showDrought() }
         binding.backgroundFolderChooseButton.setOnClickListener { backgroundFolderLauncher.launch(null) }
@@ -725,6 +810,12 @@ class SettingsActivity : AppCompatActivity() {
         binding.nestStatusText.text = getString(
             if (CredentialStore.hasNest(this)) R.string.settings_accounts_nest_set else R.string.settings_accounts_not_set
         )
+        binding.driveStatusText.text = if (CredentialStore.hasDrive(this)) {
+            getString(R.string.settings_accounts_drive_set, DriveSync.deviceFolderName(this))
+        } else {
+            getString(R.string.settings_accounts_not_set)
+        }
+        bindDriveUploadStatus()
         binding.goveeStatusText.text = if (CredentialStore.hasGovee(this)) {
             getString(R.string.settings_accounts_govee_set)
         } else {

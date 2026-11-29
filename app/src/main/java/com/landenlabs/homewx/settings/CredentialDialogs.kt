@@ -15,7 +15,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.landenlabs.homewx.R
+import com.landenlabs.homewx.data.DriveSync
+import com.landenlabs.homewx.data.GoogleOAuthCredentials
 import com.landenlabs.homewx.data.NestCredentials
+import com.landenlabs.homewx.databinding.DialogDriveBinding
 import com.landenlabs.homewx.databinding.DialogDroughtBinding
 import com.landenlabs.homewx.databinding.DialogFeedsBinding
 import com.landenlabs.homewx.databinding.DialogGoveeBinding
@@ -27,7 +30,7 @@ import com.landenlabs.homewx.state.AppState
 import com.landenlabs.homewx.weather.WxDataSupport
 
 /**
- * The Govee / Wyze / Nest / RSS-feed / drought-state dialogs opened from Settings > Accounts & Feeds. Unlike the rest of
+ * The Govee / Wyze / Nest / Google Drive / RSS-feed / drought-state dialogs opened from Settings > Accounts & Feeds. Unlike the rest of
  * the Settings screen (auto-saved on close, undoable), each dialog saves immediately on Save and
  * tells the pollers and the News tabs via [AppState.notifyConfigChanged]. [onChanged] lets the
  * Settings screen refresh its status lines.
@@ -108,6 +111,55 @@ class CredentialDialogs(private val activity: AppCompatActivity, private val onC
                     return@onSave false
                 }
                 CredentialStore.setNestCredentials(activity, NestCredentials(values[0], values[1], values[2], values[3]))
+                changed()
+                true
+            }
+    }
+
+    fun showDrive() {
+        val binding = DialogDriveBinding.inflate(LayoutInflater.from(activity))
+        val current = CredentialStore.getDriveCredentialsRaw(activity)
+        binding.driveClientIdEditText.setText(current.clientId)
+        binding.driveClientSecretEditText.setText(current.clientSecret)
+        binding.driveRefreshTokenEditText.setText(current.refreshToken)
+        // Show the typed name only; the default appears in the helper text, so blank stays "use default".
+        val defaultFolder = DriveSync.defaultDeviceFolderName(activity)
+        val folder = DriveSync.deviceFolderName(activity)
+        binding.driveDeviceFolderEditText.setText(folder.takeIf { it != defaultFolder })
+        binding.driveDeviceFolderLayout.helperText = activity.getString(R.string.cred_drive_device_folder_helper, defaultFolder)
+        binding.driveDefaultNoteText.visibility = if (CredentialStore.isDriveDefault(activity)) View.VISIBLE else View.GONE
+        binding.driveHelpText.movementMethod = LinkMovementMethod.getInstance()
+        val fields = listOf(binding.driveClientIdEditText, binding.driveClientSecretEditText, binding.driveRefreshTokenEditText)
+        fields.forEach { field -> field.doAfterTextChanged { field.error = null } }
+
+        dialogBuilder(R.string.cred_drive_title, binding.root)
+            .setNeutralButton(R.string.cred_clear) { _, _ ->
+                CredentialStore.setDriveCredentials(activity, GoogleOAuthCredentials("", "", ""))
+                DriveSync.resetState(activity)
+                changed()
+            }
+            .show()
+            .onSave {
+                val (clientId, clientSecret, token) = fields.map { it.text.toString().trim() }
+                val anyEntered = clientId.isNotEmpty() || clientSecret.isNotEmpty() || token.isNotEmpty()
+                binding.driveRefreshTokenEditText.error =
+                    activity.getString(R.string.cred_drive_token_required).takeIf { anyEntered && token.isEmpty() }
+                // Client ID and secret go together; both blank means "use the Nest client".
+                val pairError = activity.getString(R.string.cred_drive_client_pair).takeIf { clientId.isEmpty() != clientSecret.isEmpty() }
+                binding.driveClientIdEditText.error = pairError.takeIf { clientId.isEmpty() }
+                binding.driveClientSecretEditText.error = pairError.takeIf { clientSecret.isEmpty() }
+                if (token.isNotEmpty() && clientId.isEmpty() && clientSecret.isEmpty()) {
+                    val nest = CredentialStore.getNestCredentials(activity)
+                    if (nest.clientId.isBlank() || nest.clientSecret.isBlank()) {
+                        binding.driveClientIdEditText.error = activity.getString(R.string.cred_drive_no_client)
+                    }
+                }
+                if (fields.any { it.error != null }) return@onSave false
+                val previous = CredentialStore.getDriveCredentials(activity)
+                CredentialStore.setDriveCredentials(activity, GoogleOAuthCredentials(clientId, clientSecret, token))
+                DriveSync.setDeviceFolderName(activity, binding.driveDeviceFolderEditText.text.toString())
+                // A different token may be a different Google account - start its uploads fresh.
+                if (previous.refreshToken != token) DriveSync.resetState(activity)
                 changed()
                 true
             }

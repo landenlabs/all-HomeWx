@@ -193,6 +193,18 @@
     <string name="cred_nest_client_secret">OAuth client secret</string>
     <string name="cred_nest_refresh_token">Refresh token</string>
     <string name="cred_nest_all_required">All four values are needed</string>
+    <string name="settings_accounts_drive">Google Drive upload</string>
+    <string name="settings_accounts_drive_set">Connected - uploads daily to HomeWx/%1$s</string>
+    <string name="cred_drive_title">Google Drive upload</string>
+    <string name="cred_drive_help">Uploads each day\'s history (sensors, rivers, weather, daily snapshots, Nest) as CSV files to My Drive / HomeWx / device name / date. Needs a refresh token with the drive.file scope; see <a href="https://landenlabs.github.io/all-HomeWx/setup-drive.html">how to get it</a>. Leave the client ID and secret blank to reuse the Nest OAuth client.</string>
+    <string name="cred_drive_client_id">OAuth client ID (blank = Nest\'s)</string>
+    <string name="cred_drive_client_secret">OAuth client secret (blank = Nest\'s)</string>
+    <string name="cred_drive_refresh_token">Refresh token (drive.file scope)</string>
+    <string name="cred_drive_device_folder">This device\'s folder name</string>
+    <string name="cred_drive_device_folder_helper">Give each device its own name, e.g. Kitchen. Blank = %1$s</string>
+    <string name="cred_drive_token_required">A refresh token is needed</string>
+    <string name="cred_drive_client_pair">Fill in both or neither</string>
+    <string name="cred_drive_no_client">No OAuth client - enter one here or set up Nest first</string>
     <string name="cred_wyze_title">Wyze login</string>
     <string name="cred_wyze_help">Used to sign in to the Wyze camera page for you. Stored encrypted on this tablet only. Leave it empty to hide the Wyze tab.</string>
     <string name="cred_wyze_email">Email</string>
@@ -241,6 +253,20 @@
     <string name="backup_export_done">Exported %1$d rows and settings</string>
     <string name="backup_import_done">Imported %1$d rows (%2$d already present), %3$d settings. Restart the app to apply.</string>
     <string name="backup_failed">Backup failed: %1$s</string>
+    <string name="settings_share">Share CSV</string>
+    <string name="share_subject">HomeWx history %1$s</string>
+    <string name="share_chooser_title">Share HomeWx history</string>
+    <string name="share_nothing">No history to share yet</string>
+    <string name="settings_drive_upload">Google Drive daily upload</string>
+    <string name="settings_drive_upload_now">Upload now</string>
+    <string name="drive_status_not_set">Off - set up Google Drive under Accounts</string>
+    <string name="drive_status_never">On - no upload yet</string>
+    <string name="drive_status_last">Last upload %1$s</string>
+    <string name="drive_status_error">Last upload failed: %1$s</string>
+    <string name="drive_status_uploading">Uploading…</string>
+    <string name="drive_upload_done">Uploaded %1$d files (%2$d rows) for %3$d days</string>
+    <string name="drive_upload_nothing">Nothing to upload</string>
+    <string name="drive_upload_failed">Drive upload failed: %1$s</string>
     <string name="settings_section_webview_logging">ARTICLE VIEWER</string>
     <string name="settings_webview_logging_switch">Log WebView request domains</string>
     <string name="settings_webview_logging_path">Log file: %1$s</string>

@@ -97,12 +97,15 @@ android {
             isDefault = true
             buildConfigField("boolean", "HAS_WXDATA", "false")
             buildConfigField("boolean", "HAS_NEST", "false")
+            buildConfigField("boolean", "HAS_DRIVE", "false")
         }
         create("wxdata") {
             dimension = "weather"
             buildConfigField("boolean", "HAS_WXDATA", "true")
             // Google Nest thermostat tab, poller and Settings row are wxdata-only.
             buildConfigField("boolean", "HAS_NEST", "true")
+            // Daily CSV upload of the history tables to Google Drive (DriveSync) - wxdata-only too.
+            buildConfigField("boolean", "HAS_DRIVE", "true")
         }
     }
 
@@ -122,7 +125,7 @@ android {
     }
 }
 
-// Google Nest (SDM) default credentials for CredentialStore. Only the wxdata *debug* variant gets
+// Google Nest (SDM) and Google Drive default credentials for CredentialStore. Only the wxdata *debug* variant gets
 // the local.properties values; every other variant (standard, and any release) gets empty strings,
 // so no release bundle ever carries the client secret or the home's refresh token.
 // trim(): java.util.Properties keeps trailing spaces, and a pasted secret with one fails token
@@ -130,7 +133,10 @@ android {
 androidComponents {
     onVariants { variant ->
         val seedFromLocal = variant.flavorName == "wxdata" && variant.buildType == "debug"
-        for (key in listOf("NEST_PROJECT_ID", "NEST_CLIENT_ID", "NEST_CLIENT_SECRET", "NEST_REFRESH_TOKEN")) {
+        for (key in listOf(
+            "NEST_PROJECT_ID", "NEST_CLIENT_ID", "NEST_CLIENT_SECRET", "NEST_REFRESH_TOKEN",
+            "DRIVE_CLIENT_ID", "DRIVE_CLIENT_SECRET", "DRIVE_REFRESH_TOKEN"
+        )) {
             val value = if (seedFromLocal) localProperties.getProperty(key)?.trim().orEmpty() else ""
             variant.buildConfigFields?.put(
                 key,
