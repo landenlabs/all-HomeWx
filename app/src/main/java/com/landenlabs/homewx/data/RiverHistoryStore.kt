@@ -103,6 +103,11 @@ class RiverHistoryStore(context: Context) :
         }
     }
 
+    /** Every id with recorded history (for export name lookups). */
+    fun getSiteIds(): List<String> =
+        readableDatabase.query(true, TABLE, arrayOf(COL_SITE_ID), null, null, null, null, null, null)
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+
     private fun pruneOlderThanRetention() {
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(RETENTION_DAYS)
         writableDatabase.delete(TABLE, "$COL_TIMESTAMP_MILLIS < ?", arrayOf(cutoff.toString()))

@@ -26,6 +26,10 @@ data class NestHourSummary(
     val avgTemperatureF: Double?,
     /** Mean outside feels-like (wind chill / heat index) over the hour's samples. */
     val avgOutdoorFeelsF: Double?,
+    /** Mean outside temperature / wind over the hour's samples. Samples are evenly spaced (one per
+     *  poll), so this is a time-weighted average of whatever reading was current at each poll. */
+    val avgOutdoorTempF: Double? = null,
+    val avgWindSpeedMph: Double? = null,
     /** Last value seen in the hour - setpoints/mode are step values, so "last" is what was in force at the end. */
     val heatSetpointF: Double?,
     val coolSetpointF: Double?,
@@ -36,7 +40,10 @@ data class NestHourSummary(
     /** Covers every minute of the hour up to [elapsedFraction]; gaps are [RunState.UNKNOWN] slices. */
     val slices: List<BarSlice>,
     /** 1 for a finished hour; less for the current one (the bar is blank past "now"). */
-    val elapsedFraction: Float
+    val elapsedFraction: Float,
+    val sampleCount: Int = 0,
+    /** Time in the hour with a known run state (heating, cooling or idle) - 0 means no data. */
+    val knownMillis: Long = 0L
 )
 
 data class NestDaySummary(val dayStartMillis: Long, val heatingMillis: Long, val coolingMillis: Long)
@@ -140,6 +147,12 @@ class NestRunTimeline(
             hourStartMillis = hourStart,
             avgTemperatureF = temps.takeIf { it.isNotEmpty() }?.average(),
             avgOutdoorFeelsF = inHour.mapNotNull { it.outdoorFeelsF }.takeIf { it.isNotEmpty() }?.average(),
+            avgOutdoorTempF = inHour.mapNotNull { it.outdoorTempF }.takeIf { it.isNotEmpty() }?.average(),
+            avgWindSpeedMph = inHour.mapNotNull { it.windSpeedMph }.takeIf { it.isNotEmpty() }?.average(),
+            sampleCount = inHour.size,
+            knownMillis = overlapMillis(segments, hourStart, visibleEnd, RunState.HEATING) +
+                overlapMillis(segments, hourStart, visibleEnd, RunState.COOLING) +
+                overlapMillis(segments, hourStart, visibleEnd, RunState.IDLE),
             heatSetpointF = lastAtOrBefore?.heatSetpointF,
             coolSetpointF = lastAtOrBefore?.coolSetpointF,
             mode = lastAtOrBefore?.mode,

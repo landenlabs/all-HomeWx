@@ -127,6 +127,11 @@ class SensorHistoryStore(context: Context) :
         return high to low
     }
 
+    /** Every id with recorded history (for export name lookups). */
+    fun getSensorIds(): List<String> =
+        readableDatabase.query(true, TABLE, arrayOf(COL_SENSOR_ID), null, null, null, null, null, null)
+            .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+
     private fun pruneOlderThanRetention() {
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(RETENTION_DAYS)
         writableDatabase.delete(TABLE, "$COL_TIMESTAMP_MILLIS < ?", arrayOf(cutoff.toString()))

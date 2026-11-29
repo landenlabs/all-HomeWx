@@ -29,6 +29,7 @@ import com.landenlabs.homewx.data.GoveeRepository
 import com.landenlabs.homewx.data.DriveSync
 import com.landenlabs.homewx.data.NestApiClient
 import com.landenlabs.homewx.data.NestHistoryStore
+import com.landenlabs.homewx.data.NestOutdoor
 import com.landenlabs.homewx.data.RiverHistoryStore
 import com.landenlabs.homewx.data.SensorHistoryStore
 import com.landenlabs.homewx.data.WeatherMetricsHistoryStore
@@ -385,10 +386,10 @@ class HomeWxMonitorService : LifecycleService() {
                 if (CredentialStore.hasNest(applicationContext)) {
                     try {
                         val polledAt = System.currentTimeMillis()
-                        val outdoorFeelsF = currentOutdoorFeelsF(polledAt)
+                        val outdoor = currentOutdoor(polledAt)
                         val thermostats = withContext(Dispatchers.IO) {
                             nestApiClient.listThermostats().also { list ->
-                                list.forEach { nestHistoryStore.record(it, polledAt, outdoorFeelsF) }
+                                list.forEach { nestHistoryStore.record(it, polledAt, outdoor) }
                             }
                         }
                         AppState.uiState.update {
@@ -507,14 +508,16 @@ class HomeWxMonitorService : LifecycleService() {
         }
     }
 
-    /** Outside feels-like (wind chill / heat index) to store with a Nest sample - the weather
-     *  provider's own value, not temperatureF, which the indoor-sensor override may have replaced.
-     *  Null when the latest weather reading is older than [NEST_OUTDOOR_MAX_AGE_MS], so a weather
-     *  outage leaves a gap in the outside line instead of a flat stale value. */
-    private fun currentOutdoorFeelsF(nowMillis: Long): Double? {
-        val current = AppState.uiState.value.currentWeather ?: return null
-        if (nowMillis - current.observedAtMillis > NEST_OUTDOOR_MAX_AGE_MS) return null
-        return current.feelsLikeF
+    /** Outside conditions to store with a Nest sample: feels-like (wind chill / heat index), air
+     *  temperature and wind speed. All null when the latest weather reading is older than
+     *  [NEST_OUTDOOR_MAX_AGE_MS], so a weather outage leaves a gap instead of a flat stale value. */
+    private fun currentOutdoor(nowMillis: Long): NestOutdoor {
+        val current = AppState.uiState.value.currentWeather ?: return NestOutdoor.NONE
+        if (nowMillis - current.observedAtMillis > NEST_OUTDOOR_MAX_AGE_MS) return NestOutdoor.NONE
+        // temperatureF is already the override sensor's reading when Settings' temperature-sensor
+        // override is on (applyTempSensorOverrideToCurrentConditions runs after every Govee and
+        // weather poll); feels-like and wind always come from the weather provider.
+        return NestOutdoor(current.feelsLikeF, current.temperatureF, current.windSpeedMph)
     }
 
     /** When the sensor override is on, the selected sensor's own temp/humidity replace the weather provider's in the live display. */

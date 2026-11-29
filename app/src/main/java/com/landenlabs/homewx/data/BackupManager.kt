@@ -40,20 +40,53 @@ object BackupManager {
         val keyColumns: List<String>,
         val timeColumn: String,
         val schemaVersion: Int = 1,
+        val nameColumn: NameColumn? = null,
         val skipColumns: Set<String> = setOf("id"),
         val open: (Context) -> SQLiteDatabase
     ) {
         val csvFile get() = "$name.csv"
     }
 
+    /** An export-only column appended after the table's own columns: a readable name for the row's
+     *  [idColumn] (sensor MAC, USGS site number), looked up when exporting. It is not in the
+     *  database, so import drops it (see importTable) and keeps matching rows by id. */
+    private class NameColumn(val column: String, val idColumn: String, val names: (Context) -> Map<String, String>)
+
+    /** Settings > Sensors label, else the room name Govee reports (live list; blank for a sensor
+     *  no longer on the account and never labeled). */
+    private fun sensorNames(context: Context): Map<String, String> {
+        val live = com.landenlabs.homewx.state.AppState.uiState.value.sensors.associate { it.id to it.roomName }
+        val ids = live.keys + SensorHistoryStore(context).use { it.getSensorIds() }
+        return ids.associateWith { id ->
+            com.landenlabs.homewx.settings.AppSettings.getSensorLabel(context, id)?.takeIf { it.isNotBlank() } ?: live[id].orEmpty()
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    /** Settings > Rivers label, else the USGS site name saved with the selected gauge. */
+    private fun riverNames(context: Context): Map<String, String> {
+        val selected = com.landenlabs.homewx.rivers.RiverGaugeSettings.getSelectedGauges(context).associate { it.siteId to it.name }
+        val ids = selected.keys + RiverHistoryStore(context).use { it.getSiteIds() }
+        return ids.associateWith { id ->
+            com.landenlabs.homewx.rivers.RiverGaugeSettings.getGaugeLabel(context, id)?.takeIf { it.isNotBlank() } ?: selected[id].orEmpty()
+        }.filterValues { it.isNotEmpty() }
+    }
+
     private val tables = listOf(
-        TableSpec(SensorHistoryStore.TABLE, listOf("sensor_id", "timestamp_millis"), "timestamp_millis") { SensorHistoryStore(it).writableDatabase },
-        TableSpec(RiverHistoryStore.TABLE, listOf("site_id", "timestamp_millis"), "timestamp_millis") { RiverHistoryStore(it).writableDatabase },
+        // schema 2: + sensor_name / site_name (export-only, from Settings).
+        TableSpec(
+            SensorHistoryStore.TABLE, listOf("sensor_id", "timestamp_millis"), "timestamp_millis", schemaVersion = 2,
+            nameColumn = NameColumn("sensor_name", "sensor_id", ::sensorNames)
+        ) { SensorHistoryStore(it).writableDatabase },
+        TableSpec(
+            RiverHistoryStore.TABLE, listOf("site_id", "timestamp_millis"), "timestamp_millis", schemaVersion = 2,
+            nameColumn = NameColumn("site_name", "site_id", ::riverNames)
+        ) { RiverHistoryStore(it).writableDatabase },
         TableSpec(WeatherMetricsHistoryStore.TABLE, listOf("timestamp_millis"), "timestamp_millis") { WeatherMetricsHistoryStore(it).writableDatabase },
         TableSpec(WeatherMetricsHistoryStore.DAILY_TABLE, listOf("day_start_millis"), "day_start_millis") { WeatherMetricsHistoryStore(it).writableDatabase },
         TableSpec(DailySnapshotStore.TABLE, listOf("day_start_millis"), "day_start_millis") { DailySnapshotStore(it).writableDatabase },
         // Nest is wxdata-only, but the table simply stays empty in the standard flavor.
-        TableSpec(NestHistoryStore.TABLE, listOf("device_name", "timestamp_millis"), "timestamp_millis") { NestHistoryStore(it).writableDatabase }
+        // schema 2: + outdoor_temp_f, wind_speed_mph (DB v3).
+        TableSpec(NestHistoryStore.TABLE, listOf("device_name", "timestamp_millis"), "timestamp_millis", schemaVersion = 2) { NestHistoryStore(it).writableDatabase }
     )
 
     /** One plain CSV per table, for sharing / Drive upload (not for [import], which wants the zip). */
@@ -62,16 +95,32 @@ object BackupManager {
     /**
      * Each table's rows with [timeColumn][TableSpec.timeColumn] in [fromMillis, toMillis) as CSV
      * (header + rows, same columns as the zip export). Tables with no rows in the range are left
-     * out. A null range exports everything.
+     * out. A null range exports everything. Also adds the derived [NestHourlyCsv] (hourly run
+     * minutes + averages) when there are Nest samples.
      */
-    fun exportCsvFiles(context: Context, fromMillis: Long? = null, toMillis: Long? = null): List<CsvExport> =
-        tables.mapNotNull { spec ->
+    fun exportCsvFiles(context: Context, fromMillis: Long? = null, toMillis: Long? = null): List<CsvExport> {
+        val exports = tables.mapNotNull { spec ->
             val out = java.io.ByteArrayOutputStream()
             val writer = out.bufferedWriter()
-            val count = spec.open(context).use { writeCsv(it, spec, writer, fromMillis, toMillis) }
+            val names = spec.nameColumn?.names?.invoke(context).orEmpty()
+            val count = spec.open(context).use { writeCsv(it, spec, writer, fromMillis, toMillis, names) }
             writer.flush()
             if (count > 0) CsvExport(spec.name, spec.schemaVersion, count, out.toByteArray()) else null
         }
+        return exports + listOfNotNull(nestHourly(context, fromMillis, toMillis))
+    }
+
+    private fun nestHourly(context: Context, fromMillis: Long?, toMillis: Long?): CsvExport? {
+        // Start one max-gap early so the sample in force at fromMillis carries into the first hour.
+        val since = fromMillis?.let { it - 2 * NestRunTimeline.DEFAULT_POLL_INTERVAL_MILLIS } ?: 0L
+        val byDevice = NestHistoryStore(context).use { store ->
+            store.getDeviceNames(since).associateWith { device ->
+                store.getHistorySince(device, since).filter { toMillis == null || it.timestampMillis < toMillis }
+            }
+        }
+        val (count, csv) = NestHourlyCsv.build(byDevice, fromMillis, toMillis, System.currentTimeMillis())
+        return if (count > 0) CsvExport(NestHourlyCsv.TABLE, NestHourlyCsv.SCHEMA_VERSION, count, csv.toByteArray()) else null
+    }
 
     private const val SETTINGS_FILE = "settings.json"
     private const val MANIFEST_FILE = "manifest.json"
@@ -84,7 +133,8 @@ object BackupManager {
             val counts = JSONObject()
             val schemas = JSONObject()
             for (spec in tables) {
-                val count = spec.open(context).use { writeTable(it, spec, zip) }
+                val names = spec.nameColumn?.names?.invoke(context).orEmpty()
+                val count = spec.open(context).use { writeTable(it, spec, zip, names) }
                 counts.put(spec.name, count)
                 schemas.put(spec.name, spec.schemaVersion)
                 rows += count
@@ -134,16 +184,23 @@ object BackupManager {
         return ImportResult(added, skipped, restored)
     }
 
-    private fun writeTable(db: SQLiteDatabase, spec: TableSpec, zip: ZipOutputStream): Int {
+    private fun writeTable(db: SQLiteDatabase, spec: TableSpec, zip: ZipOutputStream, names: Map<String, String>): Int {
         zip.putNextEntry(ZipEntry(spec.csvFile))
         val writer = zip.bufferedWriter()
-        val count = writeCsv(db, spec, writer, null, null)
+        val count = writeCsv(db, spec, writer, null, null, names)
         writer.flush() // not close() - that would close the zip itself
         zip.closeEntry()
         return count
     }
 
-    private fun writeCsv(db: SQLiteDatabase, spec: TableSpec, writer: java.io.Writer, fromMillis: Long?, toMillis: Long?): Int {
+    private fun writeCsv(
+        db: SQLiteDatabase,
+        spec: TableSpec,
+        writer: java.io.Writer,
+        fromMillis: Long?,
+        toMillis: Long?,
+        names: Map<String, String> = emptyMap()
+    ): Int {
         val where = listOfNotNull(
             fromMillis?.let { "${spec.timeColumn} >= $it" },
             toMillis?.let { "${spec.timeColumn} < $it" }
@@ -154,9 +211,14 @@ object BackupManager {
         var count = 0
         db.rawQuery(sql, null).use { cursor ->
             val columns = cursor.columnNames.filter { it !in spec.skipColumns }
-            writer.write(columns.joinToString(",") + "\n")
+            val nameColumn = spec.nameColumn
+            val header = if (nameColumn != null) columns + nameColumn.column else columns
+            writer.write(header.joinToString(",") + "\n")
+            val idIndex = nameColumn?.let { cursor.getColumnIndexOrThrow(it.idColumn) }
             while (cursor.moveToNext()) {
-                writer.write(columns.joinToString(",") { Csv.field(cursor.getString(cursor.getColumnIndexOrThrow(it))) } + "\n")
+                val fields = columns.map { Csv.field(cursor.getString(cursor.getColumnIndexOrThrow(it))) }.toMutableList()
+                if (idIndex != null) fields += Csv.field(names[cursor.getString(idIndex)])
+                writer.write(fields.joinToString(",") + "\n")
                 count++
             }
         }

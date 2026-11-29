@@ -25,8 +25,20 @@ data class NestSample(
     val ecoActive: Boolean,
     /** Outside "feels like" (wind chill when cold, heat index when hot) from the weather provider
      *  at poll time; null when there was no fresh weather reading, or for rows recorded before v2. */
-    val outdoorFeelsF: Double? = null
+    val outdoorFeelsF: Double? = null,
+    /** Outside air temperature at poll time - the Govee sensor's when Settings' temperature-sensor
+     *  override is on, else the weather provider's; null without a fresh reading or before v3. */
+    val outdoorTempF: Double? = null,
+    /** Outside wind speed (weather provider) at poll time; null without a fresh reading or before v3. */
+    val windSpeedMph: Double? = null
 )
+
+/** Outside conditions stored with each Nest poll. */
+data class NestOutdoor(val feelsLikeF: Double?, val temperatureF: Double?, val windSpeedMph: Double?) {
+    companion object {
+        val NONE = NestOutdoor(null, null, null)
+    }
+}
 
 /**
  * Plain SQLite time series of Nest thermostat polls - the SDM API has no history, so the strip
@@ -49,7 +61,9 @@ class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
                 $COL_MODE TEXT NOT NULL,
                 $COL_HVAC TEXT NOT NULL,
                 $COL_ECO INTEGER NOT NULL,
-                $COL_OUTDOOR_FEELS_F REAL
+                $COL_OUTDOOR_FEELS_F REAL,
+                $COL_OUTDOOR_TEMP_F REAL,
+                $COL_WIND_SPEED_MPH REAL
             )
             """.trimIndent()
         )
@@ -59,9 +73,14 @@ class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // v2 added the outside feels-like column; keep the recorded history.
         if (oldVersion < 2) db.execSQL("ALTER TABLE $TABLE ADD COLUMN $COL_OUTDOOR_FEELS_F REAL")
+        // v3 added outside temperature and wind speed.
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN $COL_OUTDOOR_TEMP_F REAL")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN $COL_WIND_SPEED_MPH REAL")
+        }
     }
 
-    fun record(thermostat: NestThermostat, timestampMillis: Long, outdoorFeelsF: Double?) {
+    fun record(thermostat: NestThermostat, timestampMillis: Long, outdoor: NestOutdoor) {
         writableDatabase.insert(
             TABLE,
             null,
@@ -75,7 +94,9 @@ class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
                 put(COL_MODE, thermostat.mode.name)
                 put(COL_HVAC, thermostat.hvacStatus.name)
                 put(COL_ECO, if (thermostat.ecoActive) 1 else 0)
-                put(COL_OUTDOOR_FEELS_F, outdoorFeelsF)
+                put(COL_OUTDOOR_FEELS_F, outdoor.feelsLikeF)
+                put(COL_OUTDOOR_TEMP_F, outdoor.temperatureF)
+                put(COL_WIND_SPEED_MPH, outdoor.windSpeedMph)
             }
         )
         pruneOlderThanRetention()
@@ -86,7 +107,8 @@ class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         val samples = mutableListOf<NestSample>()
         readableDatabase.query(
             TABLE,
-            arrayOf(COL_TIMESTAMP, COL_ONLINE, COL_TEMP_F, COL_HEAT_F, COL_COOL_F, COL_MODE, COL_HVAC, COL_ECO, COL_OUTDOOR_FEELS_F),
+            arrayOf(COL_TIMESTAMP, COL_ONLINE, COL_TEMP_F, COL_HEAT_F, COL_COOL_F, COL_MODE, COL_HVAC, COL_ECO, COL_OUTDOOR_FEELS_F,
+                COL_OUTDOOR_TEMP_F, COL_WIND_SPEED_MPH),
             "$COL_DEVICE = ? AND $COL_TIMESTAMP >= ?",
             arrayOf(deviceName, sinceMillis.toString()),
             null, null,
@@ -105,13 +127,22 @@ class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
                         hvacStatus = enumValues<NestHvacStatus>().firstOrNull { it.name == cursor.getString(6) }
                             ?: NestHvacStatus.UNKNOWN,
                         ecoActive = cursor.getInt(7) != 0,
-                        outdoorFeelsF = cursor.doubleOrNull(8)
+                        outdoorFeelsF = cursor.doubleOrNull(8),
+                        outdoorTempF = cursor.doubleOrNull(9),
+                        windSpeedMph = cursor.doubleOrNull(10)
                     )
                 )
             }
         }
         return samples
     }
+
+    /** Every thermostat with samples at or after [sinceMillis]. */
+    fun getDeviceNames(sinceMillis: Long = 0L): List<String> =
+        readableDatabase.query(
+            true, TABLE, arrayOf(COL_DEVICE), "$COL_TIMESTAMP >= ?", arrayOf(sinceMillis.toString()),
+            null, null, COL_DEVICE, null
+        ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
     /** Device with the newest sample - used before the first live poll of this app run. */
     fun getLatestDeviceName(): String? {
@@ -129,7 +160,7 @@ class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
 
     companion object {
         private const val DB_NAME = "homewx_nest_history.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
         internal const val TABLE = "nest_sample"
         private const val COL_ID = "id"
         private const val COL_DEVICE = "device_name"
@@ -142,6 +173,8 @@ class NestHistoryStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         private const val COL_HVAC = "hvac_status"
         private const val COL_ECO = "eco"
         private const val COL_OUTDOOR_FEELS_F = "outdoor_feels_f"
+        private const val COL_OUTDOOR_TEMP_F = "outdoor_temp_f"
+        private const val COL_WIND_SPEED_MPH = "wind_speed_mph"
         const val RETENTION_DAYS = 30L
     }
 }

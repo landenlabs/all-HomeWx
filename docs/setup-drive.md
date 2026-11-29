@@ -26,6 +26,7 @@ HomeWx/
       weather_metrics_daily_2026-11-28.csv
       daily_snapshot_2026-11-28.csv
       nest_sample_2026-11-28.csv
+      nest_hourly_2026-11-28.csv
   Office/
     ...
 ```
@@ -39,6 +40,41 @@ Tables with no rows for that day are skipped. Times are in the `timestamp_millis
 `day_start_millis` columns as Unix epoch milliseconds. In Google Sheets,
 `=A2/86400000+DATE(1970,1,1)` turns one into a UTC date-time.
 
+## Sensor and river files
+
+`sensor_reading` and `river_reading` keep the device id (`sensor_id` = Govee MAC address,
+`site_id` = USGS site number) and add a readable name as the last column:
+
+- `sensor_name`: the label set in Settings > Sensors, else the room name from Govee.
+- `site_name`: the label set in Settings > Rivers, else the USGS site name.
+
+The name is filled in when the file is made, so renaming a sensor changes the name in later
+files, including re-uploads of earlier days. Backups match rows by id, so names don't affect
+restoring.
+
+## Nest files
+
+- **`nest_sample`** has one row per thermostat poll (every 3 minutes): indoor temperature,
+  setpoints, mode, `hvac_status` (HEATING / COOLING / OFF), and the outside conditions at that
+  moment. `outdoor_feels_f` and `wind_speed_mph` come from the weather provider.
+  `outdoor_temp_f` comes from the Govee sensor when Settings uses a sensor for the current
+  temperature, otherwise from the weather provider.
+- **`nest_hourly`** is computed from those samples, one row per thermostat per hour:
+
+| Column | Meaning |
+|---|---|
+| `hour_local` | Start of the hour, local time (`2026-11-28 07:00`) |
+| `run_minutes` | Furnace + AC run time in the hour, whole minutes. The same number as the Nest tab's "Ran" column |
+| `heat_minutes`, `cool_minutes` | Run time split by heating and cooling, to 0.1 minute |
+| `known_minutes` | How much of the hour had data. Run columns are blank when this is 0 (app not running or thermostat offline), because "no data" isn't "off" |
+| `samples` | Polls in the hour (about 20) |
+| `avg_indoor_f` | Mean indoor temperature |
+| `heat_setpoint_f`, `cool_setpoint_f`, `mode`, `eco` | Thermostat settings in force at the end of the hour |
+| `avg_outdoor_feels_f`, `avg_outdoor_temp_f`, `avg_wind_mph` | Means over the hour's polls |
+
+`nest_hourly` is in Share and Drive uploads but not in the backup zip, since it is rebuilt from
+`nest_sample`.
+
 ## File format and versions
 
 Each CSV starts with a header row naming its columns. `manifest.json` in each day folder lists
@@ -46,7 +82,7 @@ the device, app version, time zone, and each table's **schema version** and row 
 
 ```json
 { "device": "Kitchen", "day": "2026-11-28", "appVersion": "6.11.26",
-  "tables": { "nest_sample": { "schema": 1, "rows": 480, "file": "nest_sample_2026-11-28.csv" } } }
+  "tables": { "nest_sample": { "schema": 2, "rows": 480, "file": "nest_sample_2026-11-28.csv" } } }
 ```
 
 When a table gains columns, they are added at the end and its schema number goes up; file names
