@@ -36,3 +36,7 @@ google-services.json
 
 # Private notes/scripts - kept in a separate private repo, never in this public one
 private/
+
+# Release build outputs (aab, mapping.txt, native-debug-symbols.zip) - upload to Play, never commit
+/app/release/
+/app/*/release/

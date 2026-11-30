@@ -46,18 +46,21 @@ android {
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
 
-    // Release signing (upload key) comes from the gitignored local.properties:
+    // Release signing (upload key) comes from the gitignored local.properties, or from environment
+    // variables of the same names (GitHub Actions, see .github/workflows/release-standard.yml):
     //   RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
     // When RELEASE_STORE_FILE is absent (other clones, CI without secrets) release builds stay
     // unsigned rather than failing; Android Studio's "Generate Signed Bundle" still works either way.
-    val releaseStoreFile = localProperties.getProperty("RELEASE_STORE_FILE")
+    fun signingProp(key: String): String? =
+        localProperties.getProperty(key) ?: System.getenv(key)?.takeIf { it.isNotEmpty() }
+    val releaseStoreFile = signingProp("RELEASE_STORE_FILE")
     if (releaseStoreFile != null) {
         signingConfigs {
             create("release") {
                 storeFile = file(releaseStoreFile)
-                storePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD")
-                keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS")
-                keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD")
+                storePassword = signingProp("RELEASE_STORE_PASSWORD")
+                keyAlias = signingProp("RELEASE_KEY_ALIAS")
+                keyPassword = signingProp("RELEASE_KEY_PASSWORD")
             }
         }
     }
