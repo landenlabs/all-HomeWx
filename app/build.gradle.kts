@@ -175,8 +175,8 @@ dependencies {
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("androidx.constraintlayout:constraintlayout:2.2.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-service:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-service:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
@@ -206,7 +206,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // android.jar's org.json is a stub in JVM unit tests; use the real implementation
     // (needed by NestApiClientLiveTest).
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20260814")
 
     // On-device (instrumented) tests, e.g. NestApiClientDeviceTest.
     androidTestImplementation("androidx.test:runner:1.7.0")
