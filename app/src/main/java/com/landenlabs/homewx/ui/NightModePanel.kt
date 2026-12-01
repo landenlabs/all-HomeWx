@@ -49,7 +49,7 @@ enum class NightSecondary { WIND, PRECIPITATION, TEMPERATURE_READOUT }
  * current-temperature readout with its 4-hour trend.
  *
  * On tablets ([R.bool.night_show_4h_change]) each chart's background value also carries the
- * chart's own 4-hour change in a smaller font ("72°  -5°/+4h"). On calm nights the change moves
+ * chart's own 4-hour change at the same font size ("72°  -5°/+4h"). On calm nights the change moves
  * out of the temperature chart and is the bottom band's only (large) text, so it shows once.
  *
  * Past values come from the recorded weather-metrics history; future ones from the hourly
@@ -162,8 +162,9 @@ class NightModePanel(context: Context) {
             NightSecondary.WIND -> {
                 showChart()
                 binding.nightSecondaryBgText.text = withChange(
-                    state.currentWeather?.windSpeedMph?.roundToInt()?.let { "$it mph" } ?: "",
-                    chartChange(wind.first, wind.second, nowMillis)?.let { formatChange(it, "") }
+                    state.currentWeather?.windSpeedMph?.roundToInt()?.toString() ?: "",
+                    chartChange(wind.first, wind.second, nowMillis)?.let { formatChange(it, "") },
+                    unit = " mph"
                 )
                 renderChart(
                     binding.nightSecondaryChart, wind.first, wind.second, nowMillis, R.color.accent_warm,
@@ -190,7 +191,7 @@ class NightModePanel(context: Context) {
                 binding.nightSecondaryBgText.text = ""
                 binding.nightTempReadoutText.visibility = View.VISIBLE
                 binding.nightTempReadoutText.text =
-                    if (showChange) tempChange ?: "--°/+4h" else temperatureReadout(state)
+                    if (showChange) shrinkSuffix(tempChange ?: "--°$CHANGE_SUFFIX") else temperatureReadout(state)
             }
         }
         sizeBackgroundText(binding.nightSecondaryBgText, binding.nightSecondaryFrame)
@@ -220,16 +221,30 @@ class NightModePanel(context: Context) {
         binding.nightTimeText.text = timeFormat.format(Date(nowMillis)) + suffix
     }
 
-    /** [value] followed by [change] in a [CHANGE_TEXT_SCALE] smaller font - tablets only; phones
-     *  (and a missing value or change) get [value] alone. */
-    private fun withChange(value: String, change: String?): CharSequence {
-        if (!showChange || change == null || value.isEmpty()) return value
-        return SpannableString("$value  $change").apply {
-            setSpan(RelativeSizeSpan(CHANGE_TEXT_SCALE), value.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    /** [value] + [unit], then [change] at the same font size as the value - tablets only, where
+     *  [unit] is also drawn at [UNIT_TEXT_SCALE] to keep the line short. Phones get the plain
+     *  full-size "[value][unit]" with no change; a missing value shows nothing. */
+    private fun withChange(value: String, change: String?, unit: String = ""): CharSequence {
+        if (value.isEmpty()) return ""
+        if (!showChange) return value + unit
+        val text = SpannableString(value + unit + (change?.let { "  $it" } ?: ""))
+        if (unit.isNotEmpty()) {
+            text.setSpan(RelativeSizeSpan(UNIT_TEXT_SCALE), value.length, value.length + unit.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
+        if (change != null) shrinkSuffix(text)
+        return text
     }
 
-    private fun formatChange(delta: Double, unit: String): String = "%+d%s/+4h".format(delta.roundToInt(), unit)
+    private fun formatChange(delta: Double, unit: String): String = "%+d%s".format(delta.roundToInt(), unit) + CHANGE_SUFFIX
+
+    /** Draws a trailing [CHANGE_SUFFIX] at [UNIT_TEXT_SCALE]: it's constant, so once known it
+     *  only needs to be legible, not big. */
+    private fun shrinkSuffix(text: CharSequence): CharSequence {
+        if (!text.endsWith(CHANGE_SUFFIX)) return text
+        val spannable = text as? SpannableString ?: SpannableString(text)
+        spannable.setSpan(RelativeSizeSpan(UNIT_TEXT_SCALE), text.length - CHANGE_SUFFIX.length, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return spannable
+    }
 
     /** The chart line's change over the next [CHANGE_HOURS]: its value at now + [CHANGE_HOURS]
      *  minus its value at now, both read off the line exactly as [renderChart] draws it (last past
@@ -336,8 +351,10 @@ class NightModePanel(context: Context) {
         private const val TARGET_HEIGHT_FRACTION = 0.5f
         private const val DIGIT_HEIGHT_PER_EM = 0.72f
         private const val MAX_WIDTH_FRACTION = 0.9f
-        /** Font size of the "+N/+4h" change relative to the big value beside it. */
-        private const val CHANGE_TEXT_SCALE = 0.45f
+        /** Font size of a value's unit (wind's " mph") and of the change's [CHANGE_SUFFIX],
+         *  relative to the value - tablets only. */
+        private const val UNIT_TEXT_SCALE = 0.5f
+        private const val CHANGE_SUFFIX = "/+4h"
         private const val CHANGE_HOURS = 4
         private const val CHANGE_MILLIS = CHANGE_HOURS * 60 * 60 * 1000L
         const val WINDOW_HOURS = 12
