@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night mode: show each chart's 4-hour change next to its big background value (and, on
+         calm nights, the temperature change alone in the bottom band). Tablets only - phones
+         keep the plain value plus the "temp +change" bottom readout. -->
+    <bool name="night_show_4h_change">false</bool>
+</resources>

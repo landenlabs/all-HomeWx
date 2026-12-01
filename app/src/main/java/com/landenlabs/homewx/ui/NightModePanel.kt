@@ -7,6 +7,10 @@ package com.landenlabs.homewx.ui
 
 import android.content.Context
 import android.graphics.Color
+import android.text.Layout
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.LayoutInflater
 import android.util.TypedValue
 import android.view.View
@@ -44,6 +48,10 @@ enum class NightSecondary { WIND, PRECIPITATION, TEMPERATURE_READOUT }
  * the forecast window, else precipitation chance if above [PRECIP_PCT_THRESHOLD], else a big
  * current-temperature readout with its 4-hour trend.
  *
+ * On tablets ([R.bool.night_show_4h_change]) each chart's background value also carries the
+ * chart's own 4-hour change in a smaller font ("72°  -5°/+4h"). On calm nights the change moves
+ * out of the temperature chart and is the bottom band's only (large) text, so it shows once.
+ *
  * Past values come from the recorded weather-metrics history; future ones from the hourly
  * forecast. Precipitation chance isn't an observation: its past half is the forecast chance
  * recorded with each history sample, gap-filled by any past hours the forecast itself returned.
@@ -54,6 +62,7 @@ class NightModePanel(context: Context) {
     val root: View get() = binding.root
 
     private val context = binding.root.context
+    private val showChange = context.resources.getBoolean(R.bool.night_show_4h_change)
     private val timeFormat = SimpleDateFormat("h:mm", Locale.getDefault())
     private val hourFormat = SimpleDateFormat("h a", Locale.getDefault())
     private val xAxisFormatter = object : ValueFormatter() {
@@ -141,13 +150,21 @@ class NightModePanel(context: Context) {
         val maxPrecipPct = precipChance.filter { it.first >= nowMillis }.maxOfOrNull { it.second } ?: 0.0
         val raining = (state.currentWeather?.precipitationIn ?: 0.0) > 0.0
 
-        binding.nightTempBgText.text = state.currentWeather?.temperatureF?.roundToInt()?.let { "$it°" } ?: ""
+        val secondary = chooseSecondary(maxWind, maxPrecipPct, raining)
+        val tempChange = chartChange(temp.first, temp.second, nowMillis)?.let { formatChange(it, "°") }
+        val tempValue = state.currentWeather?.temperatureF?.roundToInt()?.let { "$it°" } ?: ""
+        // Calm night: the change is shown alone in the bottom band instead (only one place).
+        binding.nightTempBgText.text =
+            if (secondary == NightSecondary.TEMPERATURE_READOUT) tempValue else withChange(tempValue, tempChange)
         sizeBackgroundText(binding.nightTempBgText, binding.nightTempFrame)
 
-        when (chooseSecondary(maxWind, maxPrecipPct, raining)) {
+        when (secondary) {
             NightSecondary.WIND -> {
                 showChart()
-                binding.nightSecondaryBgText.text = state.currentWeather?.windSpeedMph?.roundToInt()?.let { "$it mph" } ?: ""
+                binding.nightSecondaryBgText.text = withChange(
+                    state.currentWeather?.windSpeedMph?.roundToInt()?.let { "$it mph" } ?: "",
+                    chartChange(wind.first, wind.second, nowMillis)?.let { formatChange(it, "") }
+                )
                 renderChart(
                     binding.nightSecondaryChart, wind.first, wind.second, nowMillis, R.color.accent_warm,
                     thresholds = listOf(LineChartSetup.ThresholdLine(WIND_MPH_THRESHOLD.toFloat(), R.color.white))
@@ -157,7 +174,10 @@ class NightModePanel(context: Context) {
                 showChart()
                 val chanceNow = precipChance.lastOrNull { it.first <= nowMillis }?.second
                     ?: precipChance.firstOrNull()?.second
-                binding.nightSecondaryBgText.text = chanceNow?.roundToInt()?.let { "$it%" } ?: ""
+                binding.nightSecondaryBgText.text = withChange(
+                    chanceNow?.roundToInt()?.let { "$it%" } ?: "",
+                    chartChange(pastChance, futureChance, nowMillis)?.let { formatChange(it, "%") }
+                )
                 renderChart(
                     binding.nightSecondaryChart,
                     pastChance, futureChance,
@@ -169,7 +189,8 @@ class NightModePanel(context: Context) {
                 binding.nightSecondaryChart.visibility = View.GONE
                 binding.nightSecondaryBgText.text = ""
                 binding.nightTempReadoutText.visibility = View.VISIBLE
-                binding.nightTempReadoutText.text = temperatureReadout(state)
+                binding.nightTempReadoutText.text =
+                    if (showChange) tempChange ?: "--°/+4h" else temperatureReadout(state)
             }
         }
         sizeBackgroundText(binding.nightSecondaryBgText, binding.nightSecondaryFrame)
@@ -182,7 +203,8 @@ class NightModePanel(context: Context) {
         val frameWidth = frame.width
         if (frameHeight == 0 || text.text.isNullOrEmpty()) return
         var sizePx = frameHeight * TARGET_HEIGHT_FRACTION / DIGIT_HEIGHT_PER_EM
-        val measured = text.paint.apply { textSize = sizePx }.measureText(text.text.toString())
+        // getDesiredWidth honors the smaller-font span on the change part (measureText wouldn't).
+        val measured = Layout.getDesiredWidth(text.text, text.paint.apply { textSize = sizePx })
         if (measured > frameWidth * MAX_WIDTH_FRACTION) sizePx *= frameWidth * MAX_WIDTH_FRACTION / measured
         text.setTextSize(TypedValue.COMPLEX_UNIT_PX, sizePx)
     }
@@ -196,6 +218,38 @@ class NightModePanel(context: Context) {
         val calendar = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val suffix = if (calendar.get(Calendar.AM_PM) == Calendar.AM) "a" else "p"
         binding.nightTimeText.text = timeFormat.format(Date(nowMillis)) + suffix
+    }
+
+    /** [value] followed by [change] in a [CHANGE_TEXT_SCALE] smaller font - tablets only; phones
+     *  (and a missing value or change) get [value] alone. */
+    private fun withChange(value: String, change: String?): CharSequence {
+        if (!showChange || change == null || value.isEmpty()) return value
+        return SpannableString("$value  $change").apply {
+            setSpan(RelativeSizeSpan(CHANGE_TEXT_SCALE), value.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    private fun formatChange(delta: Double, unit: String): String = "%+d%s/+4h".format(delta.roundToInt(), unit)
+
+    /** The chart line's change over the next [CHANGE_HOURS]: its value at now + [CHANGE_HOURS]
+     *  minus its value at now, both read off the line exactly as [renderChart] draws it (last past
+     *  sample joined to the future series). Null if the line doesn't reach that far ahead. */
+    private fun chartChange(past: List<Pair<Long, Double>>, future: List<Pair<Long, Double>>, nowMillis: Long): Double? {
+        val now = valueAtNow(past, future, nowMillis) ?: return null
+        val line = listOfNotNull(past.lastOrNull()) + future
+        val later = valueAt(line, nowMillis + CHANGE_MILLIS) ?: return null
+        return later - now
+    }
+
+    /** Linear interpolation of time-sorted [points] at [timeMillis]; null outside their span. */
+    private fun valueAt(points: List<Pair<Long, Double>>, timeMillis: Long): Double? {
+        val i = points.indexOfFirst { it.first >= timeMillis }
+        if (i < 0) return null
+        val after = points[i]
+        if (after.first == timeMillis) return after.second
+        if (i == 0) return null
+        val before = points[i - 1]
+        return before.second + (after.second - before.second) * (timeMillis - before.first) / (after.first - before.first)
     }
 
     private fun temperatureReadout(state: UiState): String {
@@ -282,6 +336,10 @@ class NightModePanel(context: Context) {
         private const val TARGET_HEIGHT_FRACTION = 0.5f
         private const val DIGIT_HEIGHT_PER_EM = 0.72f
         private const val MAX_WIDTH_FRACTION = 0.9f
+        /** Font size of the "+N/+4h" change relative to the big value beside it. */
+        private const val CHANGE_TEXT_SCALE = 0.45f
+        private const val CHANGE_HOURS = 4
+        private const val CHANGE_MILLIS = CHANGE_HOURS * 60 * 60 * 1000L
         const val WINDOW_HOURS = 12
         private const val WINDOW_MILLIS = WINDOW_HOURS * 60 * 60 * 1000L
         const val WIND_MPH_THRESHOLD = 10.0
