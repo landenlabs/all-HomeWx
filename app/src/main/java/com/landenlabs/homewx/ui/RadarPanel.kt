@@ -11,7 +11,6 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Rect
 import android.os.SystemClock
-import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.lifecycle.withStarted
+import com.landenlabs.all_log.alog.ALog
 import com.landenlabs.homewx.R
 import com.landenlabs.homewx.databinding.PanelRadarBinding
 import com.landenlabs.homewx.settings.AppSettings
@@ -375,9 +375,10 @@ class RadarPanel(
             applyPlayButtonState()
             applyLayerAlpha()
             showLiveFrame()
-            Log.i(TAG, "layer switched to $layer: zoom=${binding.radarMapView.zoomLevelDouble} " +
-                "overlayEnabled=${radarOverlay.isEnabled} overlays=${binding.radarMapView.overlays.size} " +
-                "providerSource=${radarTileProvider.tileSource.name()} alpha=${layerAlpha()}")
+            ALog.i.msg(TAG, "layer switched to ", layer, ": zoom=", binding.radarMapView.zoomLevelDouble,
+                " overlayEnabled=", radarOverlay.isEnabled, " overlays=",
+                binding.radarMapView.overlays.size, " providerSource=",
+                radarTileProvider.tileSource.name(), " alpha=", layerAlpha())
             if (layer.isSatellite) probeLiveTile()
         }
 
@@ -428,10 +429,10 @@ class RadarPanel(
                 val code = conn.responseCode
                 val bytes = (if (code < 400) conn.inputStream else conn.errorStream)?.use { it.readBytes() }
                 val bmp = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                Log.i(TAG, "probeLiveTile: $url -> HTTP $code type=${conn.contentType} bytes=${bytes?.size} " +
-                    "decoded=${bmp?.width}x${bmp?.height} zoom=$zoom")
+                ALog.i.msg(TAG, "probeLiveTile: ", url, " -> HTTP ", code, " type=", conn.contentType, " bytes=",
+                    bytes?.size, " decoded=", bmp?.width, "x", bmp?.height, " zoom=", zoom)
             } catch (e: Exception) {
-                Log.e(TAG, "probeLiveTile: $url failed", e)
+                ALog.e.msg(TAG, "probeLiveTile: ", url, " failed", e)
             }
         }
     }
@@ -444,7 +445,7 @@ class RadarPanel(
         referenceOverlay.isEnabled = AppSettings.isDarkMapTheme(context)
         val wanted = baseTileSource()
         if (binding.radarMapView.tileProvider.tileSource.name() == wanted.name()) return
-        Log.i(TAG, "applyMapTheme: base map -> ${wanted.name()}")
+        ALog.i.msg(TAG, "applyMapTheme: base map -> ", wanted.name())
         binding.radarMapView.setTileSource(wanted)
     }
 
@@ -563,7 +564,7 @@ class RadarPanel(
             lifecycle.withStarted {}
             autoRefreshJob = null
             if (root.isShown && animationJob == null) {
-                Log.i(TAG, "auto-refresh: reloading layer=$layer")
+                ALog.i.msg(TAG, "auto-refresh: reloading layer=", layer)
                 tileTiming.report("live loads since last report")
                 refresh()
             }
@@ -598,7 +599,8 @@ class RadarPanel(
     private fun startAnimation() {
         if (!layer.isAnimatable) return
         val frameTimes = buildFrameTimestamps()
-        Log.i(TAG, "startAnimation: ${frameTimes.size} frames, oldest=${frameTimes.first()} newest=${frameTimes.last()}")
+        ALog.i.msg(TAG, "startAnimation: ", frameTimes.size, " frames, oldest=", frameTimes.first(), " newest=",
+            frameTimes.last())
         animationJob = lifecycleScope.launch {
             // Main-thread only: which frames are fully in the disk cache and can be played.
             val cached = BooleanArray(frameTimes.size)
@@ -632,9 +634,10 @@ class RadarPanel(
             if (next <= index) {
                 // Wrapped around: one full pass through the loop.
                 val elapsed = SystemClock.uptimeMillis() - passStart
-                Log.i(TAG, "playFrames: pass of $passFrames frames in ${elapsed}ms " +
-                    "(${elapsed / passFrames.coerceAtLeast(1)}ms/frame, load avg ${passLoadMs / passFrames.coerceAtLeast(1)}ms, " +
-                    "target ${ANIMATION_FRAME_DELAY_MS}ms)")
+                ALog.i.msg(TAG, "playFrames: pass of ", passFrames, " frames in ", elapsed, "ms (",
+                    elapsed / passFrames.coerceAtLeast(1), "ms/frame, load avg ",
+                    passLoadMs / passFrames.coerceAtLeast(1), "ms, target ",
+                    ANIMATION_FRAME_DELAY_MS, "ms)")
                 passStart = SystemClock.uptimeMillis()
                 passFrames = 0
                 passLoadMs = 0L
@@ -651,7 +654,8 @@ class RadarPanel(
             shown.first.isEnabled = false
             binding.radarMapView.invalidate()
             lastSwap = SystemClock.uptimeMillis()
-            if (!playbackRunning) Log.i(TAG, "playFrames: first frame on screen, prefetch at ${prefetchPercent ?: 100}%")
+            if (!playbackRunning) ALog.i.msg(TAG, "playFrames: first frame on screen, prefetch at ",
+                prefetchPercent ?: 100, "%")
             playbackRunning = true
             // Log.d(TAG, "playFrames: showing ${frameTimestampFormat.format(time)}")
             binding.radarUpdatedText.text = prefetchPercent?.let {
@@ -688,8 +692,8 @@ class RadarPanel(
             val states = overlay.tileStates
             if (states.notFound == 0) return true
             if (SystemClock.uptimeMillis() - start >= FRAME_LOAD_TIMEOUT_MS) {
-                Log.w(TAG, "loadFrameInto: ${source.name()} still missing ${states.notFound}/${states.total} tiles " +
-                    "after ${FRAME_LOAD_TIMEOUT_MS}ms - showing it anyway")
+                ALog.w.msg(TAG, "loadFrameInto: ", source.name(), " still missing ", states.notFound, "/", states.total,
+                    " tiles after ", FRAME_LOAD_TIMEOUT_MS, "ms - showing it anyway")
                 return false
             }
             delay(FRAME_LOAD_POLL_MS)
@@ -703,7 +707,7 @@ class RadarPanel(
     private suspend fun prefetchFrames(frameTimes: List<Date>, onFrameCached: (frame: Int) -> Unit) {
         val tileIndices = visibleTileIndices()
         if (tileIndices.isEmpty()) {
-            Log.w(TAG, "prefetchFrames: no visible tile indices for current viewport/zoom - skipping prefetch")
+            ALog.w.msg(TAG, "prefetchFrames: no visible tile indices for current viewport/zoom - skipping prefetch")
             frameTimes.indices.forEach(onFrameCached)
             return
         }
@@ -713,10 +717,8 @@ class RadarPanel(
         val completed = AtomicInteger(0)
         val failed = AtomicInteger(0)
         val sampleSource = historyTileSource(frameTimes.last())
-        Log.i(
-            TAG, "prefetchFrames: fetching $total tiles (${frameTimes.size} frames x " +
-                "${tileIndices.size} tiles), sample url=${sampleSource.getTileURLString(tileIndices.first())}"
-        )
+        ALog.i.msg(TAG, "prefetchFrames: fetching ", total, " tiles (", frameTimes.size, " frames x ", tileIndices.size,
+            " tiles), sample url=", sampleSource.getTileURLString(tileIndices.first()))
         binding.radarUpdatedText.text = context.getString(R.string.radar_loading_animation)
         prefetchPercent = 0
         // Tiles still to download per frame; a frame becomes playable when its count hits 0.
@@ -760,7 +762,8 @@ class RadarPanel(
             }.awaitAll()
         }
         prefetchPercent = null
-        Log.i(TAG, "prefetchFrames: done, ${total - failed.get()}/$total tiles cached, ${failed.get()} failed")
+        ALog.i.msg(TAG, "prefetchFrames: done, ", total - failed.get(), "/", total, " tiles cached, ", failed.get(),
+            " failed")
         tileTiming.report("prefetchFrames $total tiles x$PREFETCH_CONCURRENCY", System.currentTimeMillis() - prefetchStart)
         // Once per animation start, after the prefetch so it doesn't compete with it.
         val probeUrls = tileIndices.take(CONNECTION_PROBE_TILES).map { sampleSource.getTileURLString(it) }
@@ -792,7 +795,8 @@ class RadarPanel(
                 tiles.add(MapTileIndex.getTileIndex(zoom, zx.mod(tileUpperBound), zy))
             }
         }
-        Log.i(TAG, "visibleTileIndices: mapZoom=$mapZoom drawRect=$drawRect -> ${tiles.size} z$zoom tiles")
+        ALog.i.msg(TAG, "visibleTileIndices: mapZoom=", mapZoom, " drawRect=", drawRect, " -> ", tiles.size, " z", zoom,
+            " tiles")
         return tiles.toList()
     }
 
@@ -813,7 +817,7 @@ class RadarPanel(
 
     private fun showLiveFrame() {
         val source = liveTileSource()
-        Log.i(TAG, "showLiveFrame: layer=$layer source=${source.name()} maxZoom=${source.maximumZoomLevel}")
+        ALog.i.msg(TAG, "showLiveFrame: layer=", layer, " source=", source.name(), " maxZoom=", source.maximumZoomLevel)
         radarTileProvider.tileSource = source
         radarTileProvider.clearTileCache()
         binding.radarMapView.invalidate()
@@ -862,7 +866,8 @@ class RadarPanel(
                 }.awaitAll()
             }
             tileTiming.report("prefetchOverzoomParents ${tiles.size} tiles")
-            Log.i(TAG, "prefetchOverzoomParents: cached ${tiles.size} z${layer.maxZoom} tiles for map zoom $mapZoom")
+            ALog.i.msg(TAG, "prefetchOverzoomParents: cached ", tiles.size, " z", layer.maxZoom, " tiles for map zoom ",
+                mapZoom)
             binding.radarMapView.invalidate()
         }
     }

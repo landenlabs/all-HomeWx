@@ -15,11 +15,12 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import com.landenlabs.all_log.alog.ALog
 import com.landenlabs.homewx.MainActivity
+import com.landenlabs.homewx.ProcessMonitor
 import com.landenlabs.homewx.R
 import com.landenlabs.homewx.alerts.AlertRepository
 import com.landenlabs.homewx.BuildConfig
@@ -106,12 +107,12 @@ class HomeWxMonitorService : LifecycleService() {
      *  a timer regardless of what the callback last said, so a missed event can't stick forever. */
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            Log.i(TAG, "networkCallback: onAvailable $network")
+            ALog.i.msg(TAG, "networkCallback: onAvailable ", network)
             setNetworkReachable(true)
         }
 
         override fun onLost(network: Network) {
-            Log.w(TAG, "networkCallback: onLost $network")
+            ALog.w.msg(TAG, "networkCallback: onLost ", network)
             setNetworkReachable(false)
         }
 
@@ -119,7 +120,7 @@ class HomeWxMonitorService : LifecycleService() {
             val reachable = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             if (AppState.uiState.value.networkReachable != reachable) {
-                Log.i(TAG, "networkCallback: onCapabilitiesChanged reachable=$reachable $network")
+                ALog.i.msg(TAG, "networkCallback: onCapabilitiesChanged reachable=", reachable, " ", network)
             }
             setNetworkReachable(reachable)
         }
@@ -133,16 +134,18 @@ class HomeWxMonitorService : LifecycleService() {
         val wasReachable = AppState.uiState.value.networkReachable
         AppState.uiState.update { it.copy(networkReachable = reachable) }
         if (reachable && !wasReachable) {
-            Log.i(TAG, "Network recovered - waking pollers early")
+            ALog.i.msg(TAG, "Network recovered - waking pollers early")
             AppState.notifyNetworkRecovered()
         }
     }
 
     override fun onCreate() {
         super.onCreate()
+        ProcessMonitor.event("MonitorService.onCreate")
         try {
             startForeground(NOTIFICATION_ID, buildNotification())
         } catch (e: Exception) {
+            ProcessMonitor.event("MonitorService.onCreate startForeground failed ", e)
             // On API 31+ the system can recreate a START_STICKY service directly after an
             // OOM-kill, outside of MainActivity's explicit startForegroundService() call - that
             // path doesn't carry the "allowed to start from background" grant, so
@@ -165,7 +168,7 @@ class HomeWxMonitorService : LifecycleService() {
             while (true) {
                 val reachable = isNetworkCurrentlyReachable()
                 if (AppState.uiState.value.networkReachable != reachable) {
-                    Log.w(TAG, "Network watchdog correcting stale reachable flag to $reachable")
+                    ALog.w.msg(TAG, "Network watchdog correcting stale reachable flag to ", reachable)
                 }
                 setNetworkReachable(reachable)
                 delay(NETWORK_WATCHDOG_INTERVAL_MS)
@@ -226,7 +229,7 @@ class HomeWxMonitorService : LifecycleService() {
                 } catch (e: Exception) {
                     consecutiveFailures++
                     val message = e.message ?: "Govee refresh failed"
-                    Log.e(TAG, "Govee refresh failed", e)
+                    ALog.e.msg(TAG, "Govee refresh failed", e)
                     AppState.recordError("Govee", e)
                     AppState.uiState.update { it.copy(lastError = message) }
                 }
@@ -277,13 +280,9 @@ class HomeWxMonitorService : LifecycleService() {
                 } catch (e: Exception) {
                     consecutiveFailures++
                     val message = e.message ?: "Weather refresh failed"
-                    Log.e(
-                        TAG,
-                        "Weather refresh failed (attempt $consecutiveFailures, " +
-                            "source=${WeatherSourceConfig.getActiveSource(applicationContext)}, " +
-                            "networkReachable=${AppState.uiState.value.networkReachable})",
-                        e
-                    )
+                    ALog.e.msg(TAG, "Weather refresh failed (attempt ", consecutiveFailures, ", source=",
+                        WeatherSourceConfig.getActiveSource(applicationContext),
+                        ", networkReachable=", AppState.uiState.value.networkReachable, ")", e)
                     AppState.recordError("Weather", e)
                     AppState.uiState.update { it.copy(weatherError = message) }
                 }
@@ -309,7 +308,7 @@ class HomeWxMonitorService : LifecycleService() {
                     consecutiveFailures = 0
                 } catch (e: Exception) {
                     consecutiveFailures++
-                    Log.e(TAG, "Alert refresh failed (attempt $consecutiveFailures)", e)
+                    ALog.e.msg(TAG, "Alert refresh failed (attempt ", consecutiveFailures, ")", e)
                     AppState.recordError("Alerts", e)
                     val now = System.currentTimeMillis()
                     AppState.uiState.update { state -> state.copy(weatherAlerts = state.weatherAlerts.filter { it.isActive(now) }) }
@@ -323,7 +322,7 @@ class HomeWxMonitorService : LifecycleService() {
                 // Each source is fetched independently so one feed failing doesn't blank out the other.
                 val items = AppSettings.getNewsSources(applicationContext).associateWith { source ->
                     runCatching { newsRepository.fetchFeed(source) }.getOrElse { e ->
-                        Log.w(TAG, "News feed $source failed", e)
+                        ALog.w.msg(TAG, "News feed ", source, " failed", e)
                         AppState.recordError("News:$source", e)
                         emptyList()
                     }
@@ -365,7 +364,7 @@ class HomeWxMonitorService : LifecycleService() {
                     } catch (e: Exception) {
                         consecutiveFailures++
                         val message = e.message ?: "River gauge refresh failed"
-                        Log.e(TAG, "River gauge refresh failed (attempt $consecutiveFailures)", e)
+                        ALog.e.msg(TAG, "River gauge refresh failed (attempt ", consecutiveFailures, ")", e)
                         AppState.recordError("River", e)
                         AppState.uiState.update { it.copy(riverError = message) }
                     }
@@ -398,7 +397,7 @@ class HomeWxMonitorService : LifecycleService() {
                         consecutiveFailures = 0
                     } catch (e: Exception) {
                         consecutiveFailures++
-                        Log.e(TAG, "Nest refresh failed (attempt $consecutiveFailures)", e)
+                        ALog.e.msg(TAG, "Nest refresh failed (attempt ", consecutiveFailures, ")", e)
                         AppState.recordError("Nest", e)
                         AppState.uiState.update { it.copy(nestError = e.message ?: "Nest refresh failed") }
                     }
@@ -422,11 +421,11 @@ class HomeWxMonitorService : LifecycleService() {
                 ) {
                     try {
                         val result = DriveSync.upload(applicationContext, includeToday = false)
-                        Log.i(TAG, "Drive upload: $result")
+                        ALog.i.msg(TAG, "Drive upload: ", result)
                         consecutiveFailures = 0
                     } catch (e: Exception) {
                         consecutiveFailures++
-                        Log.e(TAG, "Drive upload failed (attempt $consecutiveFailures)", e)
+                        ALog.e.msg(TAG, "Drive upload failed (attempt ", consecutiveFailures, ")", e)
                         AppState.recordError("Google Drive", e)
                     }
                 } else {
@@ -444,6 +443,7 @@ class HomeWxMonitorService : LifecycleService() {
         try {
             startForeground(NOTIFICATION_ID, buildNotification())
         } catch (e: Exception) {
+            ProcessMonitor.event("MonitorService.onStartCommand startForeground failed ", e)
             stopSelf()
         }
         // START_NOT_STICKY: don't let the system auto-restart this service after it's killed -
@@ -458,11 +458,12 @@ class HomeWxMonitorService : LifecycleService() {
      *  treated as a crash). Stop cleanly; MainActivity.onStart restarts it, with a fresh budget,
      *  the next time the dashboard comes to the front. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Log.w(TAG, "dataSync foreground time limit reached - stopping until the app is reopened")
+        ALog.w.msg(TAG, "dataSync foreground time limit reached - stopping until the app is reopened")
         stopSelf()
     }
 
     override fun onDestroy() {
+        ProcessMonitor.event("MonitorService.onDestroy")
         lightSensorMonitor.stop()
         try {
             connectivityManager.unregisterNetworkCallback(networkCallback)
@@ -626,7 +627,7 @@ class HomeWxMonitorService : LifecycleService() {
             historicalAverageFetchedForDay = today
         } catch (e: Exception) {
             // leave the flag unset so we retry on the next weather poll
-            Log.w(TAG, "Historical average refresh failed, will retry next weather poll", e)
+            ALog.w.msg(TAG, "Historical average refresh failed, will retry next weather poll", e)
             AppState.recordError("HistoricalAverage", e)
         }
     }

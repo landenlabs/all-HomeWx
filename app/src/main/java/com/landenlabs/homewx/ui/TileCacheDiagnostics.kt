@@ -5,7 +5,7 @@
 
 package com.landenlabs.homewx.ui
 
-import android.util.Log
+import com.landenlabs.all_log.alog.ALog
 import org.osmdroid.tileprovider.modules.IFilesystemCache
 import org.osmdroid.tileprovider.modules.SqlTileWriter
 import org.osmdroid.tileprovider.tilesource.ITileSource
@@ -35,11 +35,11 @@ class WalSqlTileWriter : SqlTileWriter() {
             if (walEnabled) return
             val database = db ?: return
             walEnabled = try {
-                database.enableWriteAheadLogging().also { Log.i(TAG, "WAL enabled=$it on ${database.path}") }
+                database.enableWriteAheadLogging().also { ALog.i.msg(TAG, "WAL enabled=", it, " on ", database.path) }
             } catch (e: IllegalStateException) {
                 // Thrown if a transaction (e.g. osmdroid's startup cache trim) is in progress;
                 // left false so the next WalSqlTileWriter instance retries.
-                Log.w(TAG, "WAL not enabled yet, will retry", e)
+                ALog.w.msg(TAG, "WAL not enabled yet, will retry", e)
                 false
             }
         }
@@ -84,12 +84,9 @@ class TileTimingStats {
         fun ms(n: Long) = n / 1_000_000
         val avgSave = if (saveCount > 0) ms(saveTotal / saveCount) else 0
         val avgDl = if (dlCount > 0) ms(dlTotal / dlCount) else 0
-        Log.i(
-            TAG, "$label: " + (wallMillis?.let { "wall=${it}ms " } ?: "") +
-                "downloadTile n=$dlCount avg=${avgDl}ms max=${ms(dlMax)}ms | " +
-                "save n=$saveCount avg=${avgSave}ms max=${ms(saveMax)}ms total=${ms(saveTotal)}ms | " +
-                "network~avg=${(avgDl - avgSave).coerceAtLeast(0)}ms"
-        )
+        ALog.i.msg(TAG, label, ": ", (wallMillis?.let { "wall=${it}ms " } ?: ""), "downloadTile n=", dlCount, " avg=",
+            avgDl, "ms max=", ms(dlMax), "ms | save n=", saveCount, " avg=", avgSave, "ms max=", ms(saveMax),
+            "ms total=", ms(saveTotal), "ms | network~avg=", (avgDl - avgSave).coerceAtLeast(0), "ms")
     }
 }
 
@@ -141,7 +138,7 @@ fun probeConnectionReuse(urls: List<String>, userAgent: String) {
     urls.forEach { fetch(it, disconnect = true) } // warm server-side cache; also empties the pool
     val withDisconnect = urls.map { fetch(it, disconnect = true) }
     val keepAlive = urls.map { fetch(it, disconnect = false) }
-    Log.i(TAG, "probeConnectionReuse host=${URL(urls.first()).host}")
-    Log.i(TAG, "  disconnect each (osmdroid): ${withDisconnect.joinToString(" ")}")
-    Log.i(TAG, "  keep-alive (pooled)       : ${keepAlive.joinToString(" ")}")
+    ALog.i.msg(TAG, "probeConnectionReuse host=", URL(urls.first()).host)
+    ALog.i.msg(TAG, "  disconnect each (osmdroid): ", withDisconnect.joinToString(" "))
+    ALog.i.msg(TAG, "  keep-alive (pooled)       : ", keepAlive.joinToString(" "))
 }

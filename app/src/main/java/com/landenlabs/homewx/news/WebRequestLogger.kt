@@ -7,7 +7,7 @@ package com.landenlabs.homewx.news
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
+import com.landenlabs.all_log.alog.ALog
 import java.io.File
 import java.io.IOException
 
@@ -34,7 +34,7 @@ object WebRequestLogger {
         try {
             logFile(context).appendText("$domain\n")
         } catch (e: IOException) {
-            Log.w("WebRequestLogger", "Failed to write to ${LOG_FILE_NAME}", e)
+            ALog.w.msg("WebRequestLogger", "Failed to write to ", LOG_FILE_NAME, e)
         }
     }
 }

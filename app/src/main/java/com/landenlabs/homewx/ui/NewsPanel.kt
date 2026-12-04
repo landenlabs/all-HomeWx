@@ -7,7 +7,6 @@ package com.landenlabs.homewx.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +16,7 @@ import android.webkit.WebView
 import android.widget.TextView
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.landenlabs.all_log.alog.ALog
 import com.landenlabs.homewx.R
 import com.landenlabs.homewx.databinding.PanelNewsBinding
 import com.landenlabs.homewx.news.LoggingWebViewClient
@@ -193,7 +193,7 @@ class NewsPanel(
         // otherwise this text is the plain no-network message with nothing useful to retry here.
         binding.wyzeErrorText.setOnClickListener {
             if (wyzeLoginBroken) {
-                Log.d(TAG, "Wyze login breaker manually reset by user tap")
+                ALog.d.msg(TAG, "Wyze login breaker manually reset by user tap")
                 wyzeLoginBroken = false
                 wyzeLoginAttempts = 0
                 wyzeState = WebViewLoadState.NOT_LOADED
@@ -373,7 +373,7 @@ class NewsPanel(
             return
         }
         wyzeLoginAttempts++
-        Log.d(TAG, "loadWyze: attempt $wyzeLoginAttempts/$MAX_WYZE_LOGIN_ATTEMPTS")
+        ALog.d.msg(TAG, "loadWyze: attempt ", wyzeLoginAttempts, "/", MAX_WYZE_LOGIN_ATTEMPTS)
         if (wyzeLoginAttempts > MAX_WYZE_LOGIN_ATTEMPTS) {
             tripWyzeLoginBreaker(
                 "Wyze auto-login retried $wyzeLoginAttempts times without completing - stopping to avoid a reload loop"
@@ -394,14 +394,14 @@ class NewsPanel(
         val currentUrl = url ?: return
         when {
             currentUrl.startsWith(WYZE_LOGIN_URL) && !wyzeLoginSubmitted -> {
-                Log.d(TAG, "handleWyzePageFinished: login page loaded, submitting: $currentUrl")
+                ALog.d.msg(TAG, "handleWyzePageFinished: login page loaded, submitting: ", currentUrl)
                 wyzeLoginSubmitted = true
                 binding.wyzeWebView.evaluateJavascript(wyzeAutofillScript()) { result ->
-                    Log.d(TAG, "wyzeAutofillScript result: $result")
+                    ALog.d.msg(TAG, "wyzeAutofillScript result: ", result)
                 }
             }
             wyzeLoginSubmitted && !wyzeCamerasRequested && currentUrl.contains("auth.wyze.com") -> {
-                Log.d(TAG, "handleWyzePageFinished: auth domain reached, opening cameras page: $currentUrl")
+                ALog.d.msg(TAG, "handleWyzePageFinished: auth domain reached, opening cameras page: ", currentUrl)
                 wyzeCamerasRequested = true
                 binding.wyzeWebView.loadUrl(WYZE_CAMERAS_URL)
             }
@@ -410,7 +410,8 @@ class NewsPanel(
             // session (e.g. after real network drops) don't eat into the same budget as a login
             // that's genuinely stuck bouncing back to itself.
             currentUrl.startsWith(WYZE_CAMERAS_URL) && wyzeLoginAttempts != 0 -> {
-                Log.d(TAG, "handleWyzePageFinished: cameras page loaded, login succeeded - resetting attempt counter")
+                ALog.d.msg(TAG,
+                    "handleWyzePageFinished: cameras page loaded, login succeeded - resetting attempt counter")
                 wyzeLoginAttempts = 0
             }
         }
@@ -420,7 +421,7 @@ class NewsPanel(
      *  it's visible on-device without a debugger attached, and shows [showWyzeLoginBrokenError]
      *  in place of the WebView. */
     private fun tripWyzeLoginBreaker(reason: String) {
-        Log.w(TAG, "Wyze auto-login disabled: $reason")
+        ALog.w.msg(TAG, "Wyze auto-login disabled: ", reason)
         AppState.recordError("Wyze", reason)
         wyzeLoginBroken = true
         showWyzeLoginBrokenError()

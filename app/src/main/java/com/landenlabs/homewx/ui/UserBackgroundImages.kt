@@ -12,7 +12,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.util.Log
+import com.landenlabs.all_log.alog.ALog
 import java.util.Locale
 
 /**
@@ -59,7 +59,7 @@ class UserBackgroundImages(private val context: Context) {
         }
         bitmap?.let { upright(it, uri) }
     } catch (e: Exception) {
-        Log.w(TAG, "decode failed: $uri", e)
+        ALog.w.msg(TAG, "decode failed: ", uri, e)
         null
     }
 
@@ -114,7 +114,7 @@ class UserBackgroundImages(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "scanFolder failed: $folder", e)
+                ALog.w.msg(TAG, "scanFolder failed: ", folder, e)
             }
             return found.mapValues { (_, files) -> files.sortedBy { it.first.lowercase(Locale.ROOT) }.map { it.second } }
         }

@@ -23,6 +23,8 @@ class HomeWxApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Telemetry.init(this)
+        // After Telemetry so the ALog crash handler runs first, then chains to Crashlytics.
+        ProcessMonitor.start(this)
         // A disk cache (on top of Picasso's in-memory LRU) keeps RSS thumbnails
         // available across app/process restarts instead of re-fetching every time.
         val client = OkHttpClient.Builder()
@@ -43,11 +45,13 @@ class HomeWxApp : Application() {
 
     override fun onLowMemory() {
         super.onLowMemory()
+        ProcessMonitor.onLowMemory()
         picassoMemoryCache.clear()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        ProcessMonitor.onTrimMemory(level)
         // TRIM_MEMORY_RUNNING_LOW and above (including UI_HIDDEN/BACKGROUND/MODERATE/COMPLETE)
         // all signal the system wants memory back.
         if (level >= TRIM_MEMORY_RUNNING_LOW) {

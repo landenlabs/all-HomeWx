@@ -5,7 +5,7 @@
 
 package com.landenlabs.homewx.alerts
 
-import android.util.Log
+import com.landenlabs.all_log.alog.ALog
 import com.landenlabs.homewx.alerts.nws.NwsAlertProvider
 import com.landenlabs.homewx.weather.GeoLocation
 import com.landenlabs.homewx.weather.WeatherSourceId
@@ -37,7 +37,7 @@ class AlertRepository(
             try {
                 return@withContext AlertResult(wx.getActiveAlerts(home).sortedForDisplay(), wx.sourceLabel)
             } catch (e: Exception) {
-                Log.w(TAG, "WxData alerts failed, falling back to NWS", e)
+                ALog.w.msg(TAG, "WxData alerts failed, falling back to NWS", e)
             }
         }
         AlertResult(nws.getActiveAlerts(home).sortedForDisplay(), nws.sourceLabel)

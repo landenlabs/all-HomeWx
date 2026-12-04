@@ -11,7 +11,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Point
-import android.util.Log
+import com.landenlabs.all_log.alog.ALog
 import org.json.JSONArray
 import org.json.JSONObject
 import org.osmdroid.util.GeoPoint
@@ -68,9 +68,10 @@ class BordersOverlay(density: Float) : Overlay() {
             states = parse(json.getJSONArray("states"))
             countries = parse(json.getJSONArray("countries"))
             coast = json.optJSONArray("coast")?.let(::parse) ?: emptyList()
-            Log.i(TAG, "load: ${states.size} state lines, ${countries.size} country lines, ${coast.size} coast lines")
+            ALog.i.msg(TAG, "load: ", states.size, " state lines, ", countries.size, " country lines, ", coast.size,
+                " coast lines")
         } catch (e: Exception) {
-            Log.e(TAG, "load: failed to read $ASSET_NAME", e)
+            ALog.e.msg(TAG, "load: failed to read ", ASSET_NAME, e)
         }
     }
 
