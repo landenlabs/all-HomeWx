@@ -45,16 +45,18 @@ data class ForecastTableRow(
 )
 
 /**
- * Hourly table rows from midnight of today (or of the first entry's day, if earlier) through the
- * last of [hours]. An hour with no entry - e.g. before the app started recording - is a row of
+ * Hourly table rows from midnight of today (or of the first entry's day, if earlier; or from
+ * [windowStartMillis] when given) through the last of [hours]. An hour with no entry - e.g. before the app started recording - is a row of
  * "-" so the gap shows rather than silently shifting the list. Rows alternate between 2 subtle
  * backgrounds per calendar day, and within each day each numeric column's maximum is colored
  * yellow and minimum blue (only when the day has at least 2 distinct values in that column).
  */
-fun buildHourlyTableRows(hours: List<HourlyForecastEntry>, nowMillis: Long): List<ForecastTableRow> {
+fun buildHourlyTableRows(hours: List<HourlyForecastEntry>, nowMillis: Long, windowStartMillis: Long? = null): List<ForecastTableRow> {
     if (hours.isEmpty()) return emptyList()
     val byHour = hours.associateBy { startOfHour(it.timeMillis) }
-    val startMillis = minOf(startOfDay(nowMillis), startOfDay(hours.first().timeMillis))
+    // A centered 24hr/48hr window starts at its own edge, not midnight, so it isn't padded with "-" rows.
+    val startMillis = windowStartMillis?.let { startOfHour(it) }
+        ?: minOf(startOfDay(nowMillis), startOfDay(hours.first().timeMillis))
     val lastHourMillis = startOfHour(hours.last().timeMillis)
 
     val calendar = Calendar.getInstance().apply { timeInMillis = startMillis }

@@ -43,26 +43,19 @@ import kotlin.math.roundToInt
 /** Milliseconds in a day - used throughout this file's period-filtering functions and by
  *  [ForecastGraphsPanel] itself. */
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
+private const val HOUR_MILLIS = 60 * 60 * 1000L
 
-/** Narrows the full hourly forecast down to the slice [period] asks for - ALL is a no-op
- *  (matches the hourly cards view), TODAY keeps only hours within the device's current
- *  calendar day, and TWO_DAYS keeps today's and tomorrow's calendar days. Shared by
- *  [com.landenlabs.homewx.ui.ForecastPanel] (cards) and [ForecastGraphsPanel] (graph) so both
- *  presentations filter identically. */
+/** Narrows the full hourly forecast down to the slice [period] asks for - ALL keeps every hour
+ *  from midnight today on (the backfilled hours before midnight exist only for the 48hr window),
+ *  and H24/H48 keep the hours within [HourlyGraphPeriod.windowHours] either side of the current
+ *  hour. Shared by [com.landenlabs.homewx.ui.ForecastPanel] (cards/table) and [ForecastGraphsPanel]
+ *  (graph) so every presentation filters identically. */
 fun filterHoursForPeriod(hours: List<HourlyForecastEntry>, period: HourlyGraphPeriod): List<HourlyForecastEntry> {
-    return when (period) {
-        HourlyGraphPeriod.ALL -> hours
-        HourlyGraphPeriod.TODAY -> {
-            val todayStart = startOfDay(System.currentTimeMillis())
-            val todayEnd = todayStart + DAY_MILLIS
-            hours.filter { it.timeMillis in todayStart until todayEnd }
-        }
-        HourlyGraphPeriod.TWO_DAYS -> {
-            val todayStart = startOfDay(System.currentTimeMillis())
-            val end = todayStart + 2 * DAY_MILLIS
-            hours.filter { it.timeMillis in todayStart until end }
-        }
-    }
+    val nowMillis = System.currentTimeMillis()
+    val windowMillis = period.windowHours?.let { it * HOUR_MILLIS }
+        ?: return hours.filter { it.timeMillis >= startOfDay(nowMillis) }
+    val nowHour = startOfHour(nowMillis)
+    return hours.filter { it.timeMillis in (nowHour - windowMillis)..(nowHour + windowMillis) }
 }
 
 /** Narrows [points] to the trailing [period] window - ALL is a no-op, otherwise keeps points
@@ -306,13 +299,14 @@ class ForecastGraphsPanel(container: ViewGroup) {
         LineChartSetup.resetOverlayAxes(binding.forecastPrecipChartView)
 
         when (range) {
-            ForecastRange.HOURLY -> {
+            ForecastRange.HOURLY -> hourlyPeriod.windowHours?.let { windowHours ->
+                renderCenteredHourly(forecast.hourly, pastPoints, windowHours * HOUR_MILLIS)
+            } ?: run {
+                // ALL spans many days, where a single "Mon"/"Tue" label per day (centered on that
+                // day's noon) is what matters.
                 val hours = filterHoursForPeriod(forecast.hourly, hourlyPeriod)
                 val dayBoundaries = dayBoundaryXValues(hours)
-                // ALL spans many days, where a single "Mon"/"Tue" label per day (centered on that
-                // day's noon) is what matters; Today/2 Days are short enough windows that the
-                // hour of day is what matters instead.
-                val xLabels = if (hourlyPeriod == HourlyGraphPeriod.ALL) noonDayOfWeekLabels(hours) else hourOfDayLabels(hours)
+                val xLabels = noonDayOfWeekLabels(hours)
                 val nowMillis = System.currentTimeMillis()
                 val showNowMarker = hours.isNotEmpty() && nowMillis in hours.first().timeMillis..hours.last().timeMillis
                 listOf(binding.forecastTempChartView, binding.forecastWindChartView, binding.forecastPrecipChartView).forEach { chart ->
@@ -540,28 +534,104 @@ class ForecastGraphsPanel(container: ViewGroup) {
         return labels
     }
 
-    /** One (x, "3 PM") label per hour in [hours] - used for Today/2 Days, where the hour of
-     *  day is what matters (unlike ALL's [noonDayOfWeekLabels], which spans too many days for
-     *  that). Thinned to every 2nd/3rd/4th/6th/12th hour - whichever is the smallest step that
-     *  keeps the label count at or under [MAX_HOURLY_LABELS] - so a full day's worth of hours
-     *  doesn't crowd them illegibly; a label survives thinning by its actual hour-of-day being a
-     *  multiple of that step (e.g. every 3rd hour lands on 12/3/6/9), not by position in the list,
-     *  so the surviving hours read as round clock times regardless of where [hours] starts. The
-     *  current hour (if present) is highlighted green, matching every other "now" marker here. */
-    private fun hourOfDayLabels(hours: List<HourlyForecastEntry>): List<LineChartSetup.AxisLabel> {
-        if (hours.isEmpty()) return emptyList()
-        val step = hourLabelStep(hours.size)
-        val nowHourStart = startOfHour(System.currentTimeMillis())
-        val calendar = Calendar.getInstance()
-        return hours.mapNotNull { entry ->
-            calendar.timeInMillis = entry.timeMillis
-            if (calendar.get(Calendar.HOUR_OF_DAY) % step != 0) return@mapNotNull null
-            LineChartSetup.AxisLabel(
-                entry.timeMillis / 1000f,
-                hourFormat.format(Date(entry.timeMillis)),
-                startOfHour(entry.timeMillis) == nowHourStart
+    /** Hourly 24hr/48hr: night-mode style, with "now" pinned to the horizontal center - the
+     *  left half is the past [windowMillis] (solid line), the right half the next [windowMillis]
+     *  of forecast (dashed). The past half plots the fine-grained recorded history (as the Past
+     *  range and night mode do), with any hour that has no recorded sample for a metric
+     *  gap-filled from [hourly] (a backfilled or source-provided past hour). Precipitation chance
+     *  isn't an observation, so its past half is the forecast chance recorded with each sample. */
+    private fun renderCenteredHourly(hourly: List<HourlyForecastEntry>, recorded: List<WeatherMetricsPoint>, windowMillis: Long) {
+        val nowMillis = System.currentTimeMillis()
+        val startMillis = nowMillis - windowMillis
+        val endMillis = nowMillis + windowMillis
+        val pastRecorded = recorded.filter { it.timestampMillis in startMillis until nowMillis }
+        // One hour of slack either side so the line runs all the way to both chart edges
+        // (hourly entries sit on the hour; the chart clips whatever lands outside the axis).
+        val pastHourly = hourly.filter { it.timeMillis in (startMillis - HOUR_MILLIS) until nowMillis }
+        val futureHourly = hourly.filter { it.timeMillis in nowMillis..(endMillis + HOUR_MILLIS) }
+
+        fun series(fromRecorded: (WeatherMetricsPoint) -> Double?, fromHourly: (HourlyForecastEntry) -> Double?): List<Pair<Long, Double>> {
+            val recordedSeries = pastRecorded.mapNotNull { p -> fromRecorded(p)?.let { p.timestampMillis to it } }
+            val recordedHours = recordedSeries.mapTo(HashSet()) { startOfHour(it.first) }
+            val gapFill = pastHourly.mapNotNull { h ->
+                if (startOfHour(h.timeMillis) in recordedHours) null else fromHourly(h)?.let { h.timeMillis to it }
+            }
+            val future = futureHourly.mapNotNull { h -> fromHourly(h)?.let { h.timeMillis to it } }
+            return (recordedSeries + gapFill).sortedBy { it.first } + future
+        }
+
+        val dayBoundaries = midnightsBetween(startMillis, endMillis).map { it / 1000f }
+        val xLabels = windowHourLabels(startMillis, endMillis, nowMillis)
+        listOf(binding.forecastTempChartView, binding.forecastWindChartView, binding.forecastPrecipChartView).forEach { chart ->
+            chart.xAxis.setDrawLabels(false)
+            chart.xAxis.axisMinimum = startMillis / 1000f
+            chart.xAxis.axisMaximum = endMillis / 1000f
+            LineChartSetup.setLimitLines(chart, context, dayBoundaries)
+            LineChartSetup.addAxisLabelMarkers(chart, context, xLabels)
+            LineChartSetup.addCurrentTimeMarker(chart, context, nowMillis / 1000f)
+        }
+
+        renderSingleLineTemp(series({ it.temperatureF }, { it.temperatureF }), dashedFromMillis = nowMillis)
+        renderMetric(
+            binding.forecastWindSection, binding.forecastWindChartFrame, binding.forecastWindChartView, binding.forecastWindEmptyText, binding.forecastWindMaxValueText,
+            binding.forecastWindWatermarkText, binding.forecastWindTitleText,
+            series({ it.windSpeedMph }, { it.windSpeedMph }),
+            R.string.forecast_no_wind_data, R.string.forecast_no_wind,
+            valueFormatter = windValueFormatter, dashedFromMillis = nowMillis
+        )
+        val pressureOverlay = series({ it.pressureInHg }, { it.pressureInHg }).takeIf { it.size >= 2 }.orEmpty()
+        if (pressureOverlay.isNotEmpty()) {
+            binding.forecastPrecipWatermarkText.setText(R.string.forecast_graph_precipitation_chance_pressure_watermark)
+            LineChartSetup.setThresholdLines(binding.forecastPrecipChartView, context, emptyList())
+            LineChartSetup.setThresholdLines(
+                binding.forecastPrecipChartView, context, PRECIPITATION_CHANCE_THRESHOLDS, binding.forecastPrecipChartView.axisRight
             )
         }
+        renderMetric(
+            binding.forecastPrecipSection, binding.forecastPrecipChartFrame, binding.forecastPrecipChartView, binding.forecastPrecipEmptyText, binding.forecastPrecipMaxValueText,
+            binding.forecastPrecipWatermarkText, binding.forecastPrecipTitleText,
+            series({ it.precipChancePct?.toDouble() }, { it.precipitationChancePct?.toDouble() }),
+            R.string.forecast_no_precipitation_data, R.string.forecast_no_precipitation,
+            R.color.accent_cool, filled = true, valueFormatter = pctValueFormatter,
+            fixedAxisRange = LineChartSetup.PERCENT_AXIS_RANGE, leftOverlayPoints = pressureOverlay,
+            dashedFromMillis = nowMillis
+        )
+    }
+
+    /** Local midnights strictly inside ([startMillis], [endMillis]) - the 24hr/48hr day dividers.
+     *  Steps via startOfDay(+26h) rather than a fixed +24h so DST's 23/25-hour days still land on
+     *  the next midnight. */
+    private fun midnightsBetween(startMillis: Long, endMillis: Long): List<Long> {
+        val result = mutableListOf<Long>()
+        var t = startOfDay(startMillis)
+        while (t < endMillis) {
+            if (t > startMillis) result.add(t)
+            t = startOfDay(t + DAY_MILLIS + 2 * HOUR_MILLIS)
+        }
+        return result
+    }
+
+    /** "3 PM"-style labels across the 24hr/48hr window, one per round hour - thinned to every
+     *  2nd/3rd/4th/6th/12th hour (whichever is the smallest step keeping the count at or under
+     *  [MAX_HOURLY_LABELS]); a label survives thinning by its hour-of-day being a multiple of the
+     *  step, so the survivors read as round clock times (12/3/6/9 for step 3). Labels within
+     *  [EDGE_MARGIN_FRACTION] of the right edge are dropped - the text draws to the right of its
+     *  x and would be clipped. The current hour's label (if it survives) is highlighted green. */
+    private fun windowHourLabels(startMillis: Long, endMillis: Long, nowMillis: Long): List<LineChartSetup.AxisLabel> {
+        val step = hourLabelStep(((endMillis - startMillis) / HOUR_MILLIS).toInt())
+        val nowHourStart = startOfHour(nowMillis)
+        val lastLabelMillis = endMillis - ((endMillis - startMillis) * EDGE_MARGIN_FRACTION).toLong()
+        val calendar = Calendar.getInstance()
+        val labels = mutableListOf<LineChartSetup.AxisLabel>()
+        var hourMillis = startOfHour(startMillis) + HOUR_MILLIS
+        while (hourMillis <= lastLabelMillis) {
+            calendar.timeInMillis = hourMillis
+            if (calendar.get(Calendar.HOUR_OF_DAY) % step == 0) {
+                labels.add(LineChartSetup.AxisLabel(hourMillis / 1000f, hourFormat.format(Date(hourMillis)), hourMillis == nowHourStart))
+            }
+            hourMillis += HOUR_MILLIS
+        }
+        return labels
     }
 
     /** Smallest of [HOUR_LABEL_STEPS] that keeps roughly [hourCount] hours' worth of labels down
@@ -579,7 +649,7 @@ class ForecastGraphsPanel(container: ViewGroup) {
         }
     }
 
-    private fun renderSingleLineTemp(points: List<Pair<Long, Double>>, spline: Boolean = false) {
+    private fun renderSingleLineTemp(points: List<Pair<Long, Double>>, spline: Boolean = false, dashedFromMillis: Long? = null) {
         val collapse = points.size < 2
         setSectionCollapsed(
             binding.forecastTempSection, binding.forecastTempChartFrame, binding.forecastTempEmptyText,
@@ -593,7 +663,7 @@ class ForecastGraphsPanel(container: ViewGroup) {
         } else {
             binding.forecastTempChartView.visibility = View.VISIBLE
             binding.forecastTempEmptyText.visibility = View.GONE
-            LineChartSetup.render(binding.forecastTempChartView, context, points, spline = spline)
+            LineChartSetup.render(binding.forecastTempChartView, context, points, spline = spline, dashedFromMillis = dashedFromMillis)
             setTempRangeText(points.maxOf { it.second }, points.minOf { it.second })
         }
     }
@@ -652,7 +722,8 @@ class ForecastGraphsPanel(container: ViewGroup) {
         spline: Boolean = false,
         valueFormatter: (Double) -> String = { it.roundToInt().toString() },
         fixedAxisRange: Pair<Float, Float>? = null,
-        leftOverlayPoints: List<Pair<Long, Double>> = emptyList()
+        leftOverlayPoints: List<Pair<Long, Double>> = emptyList(),
+        dashedFromMillis: Long? = null
     ) {
         val noData = points.size < 2
         val allZero = !noData && allZeroMessageRes != null && points.all { it.second == 0.0 }
@@ -669,10 +740,11 @@ class ForecastGraphsPanel(container: ViewGroup) {
             if (leftOverlayPoints.isNotEmpty() && fixedAxisRange != null) {
                 LineChartSetup.renderWithLeftOverlay(
                     chart, context, points, colorRes, filled, fixedAxisRange,
-                    leftOverlayPoints, R.color.accent_warm, PRESSURE_DEFAULT_AXIS_RANGE_INHG, pressureAxisFormatter
+                    leftOverlayPoints, R.color.accent_warm, PRESSURE_DEFAULT_AXIS_RANGE_INHG, pressureAxisFormatter,
+                    dashedFromMillis
                 )
             } else {
-                LineChartSetup.render(chart, context, points, colorRes, filled, spline, fixedAxisRange)
+                LineChartSetup.render(chart, context, points, colorRes, filled, spline, fixedAxisRange, dashedFromMillis)
             }
             maxValueText.text = valueFormatter(points.maxOf { it.second })
         }

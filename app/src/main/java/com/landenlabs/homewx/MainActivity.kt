@@ -18,8 +18,11 @@ import android.text.Spannable
 import android.text.SpannableString
 import android.text.style.RelativeSizeSpan
 import android.view.GestureDetector
+import android.view.ScaleGestureDetector
 import android.view.MotionEvent
 import android.view.View
+import android.util.TypedValue
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import android.graphics.Typeface
@@ -205,6 +208,61 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    /** Pinch-zoom on the weather panel scales only [binding].weatherDetailsGrid's label/value
+     *  text (the right side) - not the icon or temperature on the left. Each cell's layout size is
+     *  captured once as its 1x base. The factor persists via [AppSettings.getWeatherTextScale]. */
+    private val weatherGridBaseTextPx: List<Pair<TextView, Float>> by lazy {
+        val grid = binding.weatherDetailsGrid
+        (0 until grid.childCount).mapNotNull { i -> (grid.getChildAt(i) as? TextView)?.let { it to it.textSize } }
+    }
+    private var weatherTextScale = 1f
+    /** Set once a 2nd finger lands, cleared on the next ACTION_DOWN - keeps a pinch's trailing
+     *  single-finger movement from also being read as a day-swipe fling. */
+    private var weatherMultiTouch = false
+
+    private val weatherScaleDetector by lazy {
+        ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                val wanted = (weatherTextScale * detector.scaleFactor)
+                    .coerceIn(AppSettings.MIN_WEATHER_TEXT_SCALE, AppSettings.MAX_WEATHER_TEXT_SCALE)
+                // Growing stops as soon as the grid would no longer fit its panel; shrinking always works.
+                if (wanted > weatherTextScale && !weatherGridFitsAt(wanted)) {
+                    applyWeatherTextScale(weatherTextScale)
+                } else {
+                    applyWeatherTextScale(wanted)
+                }
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                AppSettings.setWeatherTextScale(this@MainActivity, weatherTextScale)
+            }
+        })
+    }
+
+    private fun setWeatherGridTextScale(scale: Float) {
+        weatherGridBaseTextPx.forEach { (view, basePx) -> view.setTextSize(TypedValue.COMPLEX_UNIT_PX, basePx * scale) }
+    }
+
+    private fun applyWeatherTextScale(scale: Float) {
+        weatherTextScale = scale
+        setWeatherGridTextScale(scale)
+    }
+
+    /** Whether the details grid's natural size at [scale] still fits: its own (constrained) width
+     *  everywhere, and the weather panel's height on tablets - phones scroll the weather block, so
+     *  height doesn't matter there. Leaves the text at [scale]; the caller applies the final size. */
+    private fun weatherGridFitsAt(scale: Float): Boolean {
+        val grid = binding.weatherDetailsGrid
+        if (grid.width <= 0) return true
+        setWeatherGridTextScale(scale)
+        val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        grid.measure(unspecified, unspecified)
+        val fitsWidth = grid.measuredWidth <= grid.width
+        val fitsHeight = binding.weatherScroll != null || grid.measuredHeight <= binding.weatherBackgroundImage.height
+        return fitsWidth && fitsHeight
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -235,7 +293,17 @@ class MainActivity : AppCompatActivity() {
         }
         applySensorsCollapsed()
         setupPhoneWeatherScroll()
-        binding.weatherBackgroundImage.setOnTouchListener { _, event -> weatherGestureDetector.onTouchEvent(event) }
+        binding.weatherBackgroundImage.setOnTouchListener { view, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) weatherMultiTouch = false
+            if (event.pointerCount > 1 && !weatherMultiTouch) {
+                weatherMultiTouch = true
+                // Phones: keep the weather ScrollView from stealing the pinch as a scroll.
+                view.parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            weatherScaleDetector.onTouchEvent(event)
+            if (weatherMultiTouch) true else weatherGestureDetector.onTouchEvent(event)
+        }
+        applyWeatherTextScale(AppSettings.getWeatherTextScale(this))
         binding.settingsButton.setOnClickListener { openSettings() }
 
         newsPanel = NewsPanel(binding.infoPanelContainer, lifecycleScope, onArticleClick = ::showNewsArticle)

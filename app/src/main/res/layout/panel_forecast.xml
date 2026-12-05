@@ -48,7 +48,7 @@
     </LinearLayout>
 
     <!-- Hourly-only: which slice of the forecast hours the cards/strip charts below show.
-         Hidden for Past/Daily, which have no notion of "today"/"2 days". Shared by both the
+         Hidden for Past/Daily, which have no notion of a 24hr/48hr window around now. Shared by both the
          cards and graph presentations - toggling doesn't reset which one is showing. -->
     <RadioGroup
         android:id="@+id/forecastHourlyPeriodGroup"
@@ -61,16 +61,16 @@
             android:text="@string/forecast_hourly_period_all" />
 
         <RadioButton
-            android:id="@+id/forecastHourlyPeriodToday"
+            android:id="@+id/forecastHourlyPeriod24h"
             style="@style/graph_period_radio_button"
             android:layout_marginEnd="20dp"
             android:checked="true"
-            android:text="@string/forecast_hourly_period_today" />
+            android:text="@string/forecast_hourly_period_24h" />
 
         <RadioButton
-            android:id="@+id/forecastHourlyPeriodPlus24"
+            android:id="@+id/forecastHourlyPeriod48h"
             style="@style/graph_period_radio_button"
-            android:text="@string/forecast_hourly_period_plus24" />
+            android:text="@string/forecast_hourly_period_48h" />
 
     </RadioGroup>
 

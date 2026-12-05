@@ -73,7 +73,7 @@ class ForecastPanel(
     // Period selection lives here (not in [ForecastGraphsPanel]) since the same radio buttons,
     // sitting above both presentations, filter cards and graph identically - defaults match
     // whichever radio button is checked by default in the layout.
-    private var hourlyPeriod = HourlyGraphPeriod.TODAY
+    private var hourlyPeriod = HourlyGraphPeriod.H24
     private var dailyPeriod = DailyGraphPeriod.ALL
     private var pastPeriod = PastGraphPeriod.DAYS_7
 
@@ -128,8 +128,8 @@ class ForecastPanel(
         binding.forecastHourlyPeriodGroup.setOnCheckedChangeListener { _, checkedId ->
             hourlyPeriod = when (checkedId) {
                 binding.forecastHourlyPeriodAll.id -> HourlyGraphPeriod.ALL
-                binding.forecastHourlyPeriodPlus24.id -> HourlyGraphPeriod.TWO_DAYS
-                else -> HourlyGraphPeriod.TODAY
+                binding.forecastHourlyPeriod48h.id -> HourlyGraphPeriod.H48
+                else -> HourlyGraphPeriod.H24
             }
             refresh()
         }
@@ -254,7 +254,8 @@ class ForecastPanel(
             if (hourly) R.string.forecast_table_header_temp else R.string.forecast_table_header_temp_high_low
         )
         val rows = if (hourly) {
-            buildHourlyTableRows(filterHoursForPeriod(latestForecast.hourly, hourlyPeriod), nowMillis)
+            val windowStart = hourlyPeriod.windowHours?.let { startOfHour(nowMillis) - it * 3_600_000L }
+            buildHourlyTableRows(filterHoursForPeriod(latestForecast.hourly, hourlyPeriod), nowMillis, windowStart)
         } else {
             val entries = buildDailyEntriesForPeriod(latestForecast.daily, dailyPeriod, latestRecentDailySnapshots)
             // buildDailyEntriesForPeriod's NOW entry is today built from live extremes - the
@@ -296,7 +297,7 @@ class ForecastPanel(
 }
 
 /**
- * Ensures every hour of the current calendar day that's already passed shows the actual
+ * Ensures every hour of the current calendar day (and of the past 24 hours) that's already passed shows the actual
  * recorded average rather than a forecast - always overriding, not just filling gaps: a
  * source's hourly forecast can either be forward-looking only (wxdata's [com.wsi.wxdata.WxTime.comingHours],
  * which has no entry at all for an already-passed hour) or can still return a forecast-model
@@ -310,10 +311,12 @@ class ForecastPanel(
  */
 private fun WeatherForecast.withTodayBackfilled(recordedPoints: List<WeatherMetricsPoint>): WeatherForecast {
     val now = System.currentTimeMillis()
-    val todayStart = startOfDay(now)
+    // Reaches back far enough for the 48hr period's past half ([HourlyGraphPeriod.H48]), not just
+    // to midnight; ALL trims the extra hours before midnight back off in filterHoursForPeriod.
+    val backfillStart = minOf(startOfDay(now), startOfHour(now) - BACKFILL_HOURS * 3_600_000L)
 
     val actualHours = recordedPoints
-        .filter { it.timestampMillis in todayStart until now }
+        .filter { it.timestampMillis in backfillStart until now }
         .groupBy { startOfHour(it.timestampMillis) }
         .mapValues { (hourMillis, points) ->
             HourlyForecastEntry(
@@ -331,5 +334,8 @@ private fun WeatherForecast.withTodayBackfilled(recordedPoints: List<WeatherMetr
     val remainingForecastHours = hourly.filterNot { startOfHour(it.timeMillis) in actualHours.keys }
     return copy(hourly = (remainingForecastHours + actualHours.values).sortedBy { it.timeMillis })
 }
+
+/** Longest past window any [HourlyGraphPeriod] shows. */
+private const val BACKFILL_HOURS = 24
 
 private fun List<Double>.averageOrNull(): Double? = if (isEmpty()) null else average()

@@ -14,9 +14,11 @@ enum class ForecastRange { PAST, HOURLY, DAILY, RAIN }
 enum class ForecastPresentation { CARDS, GRAPH, TABLE }
 
 /** Which slice of [ForecastRange.HOURLY]'s data the graph view's strip charts plot - selected via
- *  the radio buttons above them. ALL matches the hourly cards view (every forecast hour); TODAY
- *  and TWO_DAYS narrow that to just today's calendar day or today plus tomorrow (TWO_DAYS). */
-enum class HourlyGraphPeriod { ALL, TODAY, TWO_DAYS }
+ *  the radio buttons above them. ALL matches the hourly cards view (every forecast hour from
+ *  midnight today on); H24 and H48 are windows centered on "now" like the night-mode graphs -
+ *  [windowHours] of recorded past on the left and the same span of forecast on the right
+ *  (12+12 for 24hr, 24+24 for 48hr). */
+enum class HourlyGraphPeriod(val windowHours: Int?) { ALL(null), H24(12), H48(24) }
 
 /** Which slice of [ForecastRange.DAILY]'s data the graph view's strip charts plot - selected via
  *  the radio buttons above them. ALL matches the daily cards view (every forecast day); NOW

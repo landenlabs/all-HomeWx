@@ -126,7 +126,9 @@ object LineChartSetup {
             this.gridColor = gridLineColor
         }
         chart.xAxis.apply {
-            resetAxisMinimum() // a range may have pinned it (daily Now/+3day) - undo for the next
+            // A range may have pinned these (daily Now/+3day, hourly 24hr/48hr) - undo for the next.
+            resetAxisMinimum()
+            resetAxisMaximum()
             position = XAxis.XAxisPosition.BOTTOM
             textColor = axisTextColor
             this.gridColor = gridLineColor
@@ -245,27 +247,30 @@ object LineChartSetup {
         colorRes: Int = R.color.accent_warm,
         filled: Boolean = false,
         spline: Boolean = false,
-        fixedAxisRange: Pair<Float, Float>? = null
+        fixedAxisRange: Pair<Float, Float>? = null,
+        dashedFromMillis: Long? = null
     ) {
         if (points.size < 2) {
             chart.clear()
             return
         }
-        val entries = points.map { (timeMillis, value) -> Entry(timeMillis / 1000f, value.toFloat()) }
         val color = ContextCompat.getColor(context, colorRes)
-        val dataSet = LineDataSet(entries, null).apply {
-            this.color = color
-            lineWidth = 2f
-            setDrawCircles(false)
-            setDrawValues(false)
-            mode = if (spline) LineDataSet.Mode.HORIZONTAL_BEZIER else LineDataSet.Mode.LINEAR
-            if (filled) {
-                setDrawFilled(true)
-                fillColor = color
-                fillAlpha = 100
+        val dataSets = splitPastFuture(points, dashedFromMillis).map { (series, dashed) ->
+            LineDataSet(series.map { (timeMillis, value) -> Entry(timeMillis / 1000f, value.toFloat()) }, null).apply {
+                this.color = color
+                lineWidth = 2f
+                setDrawCircles(false)
+                setDrawValues(false)
+                mode = if (spline) LineDataSet.Mode.HORIZONTAL_BEZIER else LineDataSet.Mode.LINEAR
+                if (dashed) enableDashedLine(FUTURE_DASH_LENGTH, FUTURE_DASH_GAP, 0f)
+                if (filled) {
+                    setDrawFilled(true)
+                    fillColor = color
+                    fillAlpha = 100
+                }
             }
         }
-        chart.data = LineData(dataSet)
+        chart.data = LineData(dataSets)
         // Charts are reused across renders (e.g. the forecast panel's precip chart switches
         // between percentage-chance and recorded-inches depending on range) - reset explicitly
         // when this call isn't fixing the range, so a previous call's fixed min/max doesn't leak
@@ -362,29 +367,34 @@ object LineChartSetup {
         overlayPoints: List<Pair<Long, Double>>,
         overlayColorRes: Int,
         overlayDefaultRange: Pair<Float, Float>,
-        overlayValueFormatter: ValueFormatter
+        overlayValueFormatter: ValueFormatter,
+        dashedFromMillis: Long? = null
     ) {
-        fun toDataSet(series: List<Pair<Long, Double>>, color: Int, axis: YAxis.AxisDependency) =
-            LineDataSet(series.map { (timeMillis, value) -> Entry(timeMillis / 1000f, value.toFloat()) }, null).apply {
-                this.color = color
-                lineWidth = 2f
-                setDrawCircles(false)
-                setDrawValues(false)
-                mode = LineDataSet.Mode.LINEAR
-                axisDependency = axis
+        fun toDataSets(series: List<Pair<Long, Double>>, color: Int, axis: YAxis.AxisDependency, fill: Boolean) =
+            splitPastFuture(series, dashedFromMillis).map { (part, dashed) ->
+                LineDataSet(part.map { (timeMillis, value) -> Entry(timeMillis / 1000f, value.toFloat()) }, null).apply {
+                    this.color = color
+                    lineWidth = 2f
+                    setDrawCircles(false)
+                    setDrawValues(false)
+                    mode = LineDataSet.Mode.LINEAR
+                    axisDependency = axis
+                    if (dashed) enableDashedLine(FUTURE_DASH_LENGTH, FUTURE_DASH_GAP, 0f)
+                    if (fill) {
+                        setDrawFilled(true)
+                        fillColor = color
+                        fillAlpha = 100
+                    }
+                }
             }
 
         val color = ContextCompat.getColor(context, colorRes)
         val overlayColor = ContextCompat.getColor(context, overlayColorRes)
         // The (possibly filled) series goes first so the overlay line draws on top of the fill.
-        val primary = toDataSet(points, color, YAxis.AxisDependency.RIGHT).apply {
-            if (filled) {
-                setDrawFilled(true)
-                fillColor = color
-                fillAlpha = 100
-            }
-        }
-        chart.data = LineData(primary, toDataSet(overlayPoints, overlayColor, YAxis.AxisDependency.LEFT))
+        chart.data = LineData(
+            toDataSets(points, color, YAxis.AxisDependency.RIGHT, filled) +
+                toDataSets(overlayPoints, overlayColor, YAxis.AxisDependency.LEFT, fill = false)
+        )
 
         enableRightAxis(chart, color, object : ValueFormatter() {
             override fun getFormattedValue(value: Float): String = "${value.toInt()}%"
@@ -443,6 +453,27 @@ object LineChartSetup {
         chart.data = LineData(dataSets)
         chart.invalidate()
     }
+
+    /** Splits [points] (sorted by time) at [dashedFromMillis] into a solid past part and a dashed
+     *  future part - the night-mode style, where the forecast half reads as dashed. The future part
+     *  starts with the last past point so the two halves join without a gap. A null split, or one
+     *  that leaves either side empty, returns [points] whole as a single part (dashed only if it is
+     *  entirely future). */
+    private fun splitPastFuture(points: List<Pair<Long, Double>>, dashedFromMillis: Long?): List<Pair<List<Pair<Long, Double>>, Boolean>> {
+        if (dashedFromMillis == null) return listOf(points to false)
+        val past = points.filter { it.first < dashedFromMillis }
+        val future = points.filter { it.first >= dashedFromMillis }
+        return when {
+            past.isEmpty() -> listOf(future to true)
+            future.isEmpty() -> listOf(past to false)
+            else -> listOf(past to false, (listOf(past.last()) + future) to true)
+        }
+    }
+
+    /** Dash pattern for the forecast (future) part of a past/future split line - matches the
+     *  night-mode graphs. */
+    private const val FUTURE_DASH_LENGTH = 10f
+    private const val FUTURE_DASH_GAP = 6f
 
     /** 80% opacity for a watermark sitting behind a plotted line - fully opaque reads as too
      *  bold/distracting, ~29% (alpha 75) wasn't visible enough. Shared by every "N stacked

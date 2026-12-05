@@ -89,8 +89,8 @@
     <string name="forecast_graph_precipitation_chance">Precipitation Chance (%)</string>
     <string name="forecast_graph_precipitation_chance_pressure_watermark">Precip (%) and Pressure</string>
     <string name="forecast_hourly_period_all">All</string>
-    <string name="forecast_hourly_period_today">Today</string>
-    <string name="forecast_hourly_period_plus24">2 Days</string>
+    <string name="forecast_hourly_period_24h">24hr</string>
+    <string name="forecast_hourly_period_48h">48hr</string>
     <string name="forecast_daily_period_now">Now</string>
     <string name="forecast_daily_period_plus3day">+3day</string>
     <string name="forecast_daily_period_all">All</string>
@@ -121,7 +121,7 @@
     <string name="wx_lbl_wind_speed">Wind</string>
     <string name="wx_lbl_wind_direction">Dir</string>
     <string name="wx_lbl_precipitation">Precip</string>
-    <string name="wx_lbl_pressure">Pres</string>
+    <string name="wx_lbl_pressure">Pres(+6h)</string>
     <string name="wx_lbl_ly_max">LstYr max</string>
     <string name="wx_lbl_ly_min">LstYr min</string>
     <string name="wx_lbl_normal_max">Normal max</string>

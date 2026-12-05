@@ -41,6 +41,7 @@ object AppSettings {
     private const val KEY_IDLE_PANEL = "idle_panel"
     private const val KEY_BACKGROUND_FOLDER = "background_image_folder"
     private const val KEY_SENSORS_COLLAPSED = "sensors_collapsed"
+    private const val KEY_WEATHER_TEXT_SCALE = "weather_text_scale"
     private const val KEY_IDLE_SUB_PANEL = "idle_sub_panel"
 
     const val DEFAULT_WEATHER_SAMPLE_INTERVAL_MINUTES = 30
@@ -238,6 +239,18 @@ object AppSettings {
 
     fun setSensorsCollapsed(context: Context, collapsed: Boolean) {
         prefs(context).edit { putBoolean(KEY_SENSORS_COLLAPSED, collapsed) }
+    }
+
+    /** Smallest/largest pinch-zoom factor for the weather panel's details grid text (see
+     *  MainActivity's weather pinch handling); 1 = the layout's own size. */
+    const val MIN_WEATHER_TEXT_SCALE = 0.7f
+    const val MAX_WEATHER_TEXT_SCALE = 2.0f
+
+    fun getWeatherTextScale(context: Context): Float =
+        prefs(context).getFloat(KEY_WEATHER_TEXT_SCALE, 1f).coerceIn(MIN_WEATHER_TEXT_SCALE, MAX_WEATHER_TEXT_SCALE)
+
+    fun setWeatherTextScale(context: Context, scale: Float) {
+        prefs(context).edit { putFloat(KEY_WEATHER_TEXT_SCALE, scale.coerceIn(MIN_WEATHER_TEXT_SCALE, MAX_WEATHER_TEXT_SCALE)) }
     }
 
     /** The panel to settle on when idle; [IdlePanel.CYCLE] (the original rotation) if never set. */
