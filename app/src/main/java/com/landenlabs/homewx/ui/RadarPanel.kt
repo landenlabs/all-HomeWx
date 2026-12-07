@@ -95,6 +95,16 @@ private const val WPC_QPF_72H_LAYER = 9
 private const val WPC_QPF_MAX_ZOOM = 10
 private const val WEB_MERCATOR_WORLD_METERS = 40075016.685578488
 
+// NOAA NDFD forecast sustained 10 m wind speed (CONUS), a free no-key WMS rendered per tile like
+// the QPF layer. The layer's "vtit" dimension picks the valid time (yyyy-MM-ddTHH:00 UTC, hourly
+// for the first ~2.5 days); without it the server returns its oldest valid time, not the current
+// one. Grid is ~2.5 km, so deeper zooms would only be upscaled. The server sends max-age=300.
+private const val NDFD_WMS_URL = "https://digital.weather.gov/ndfd/wms"
+private const val NDFD_WIND_LAYER = "ndfd.conus.windspd"
+private const val NDFD_WIND_MAX_ZOOM = 9
+// The wind field is opaque everywhere it has data, so let some of the base map show through.
+private const val WIND_ALPHA = 0.8f
+
 // IEM's time-indexed national composite layer, distinct from the live-only layer above -
 // each 5-minute UTC mark back to 2011 is addressable as ridge::USCOMP-N0Q-<yyyyMMddHHmm>.
 private const val HISTORY_TILE_URL_PREFIX = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::USCOMP-N0Q-"
@@ -195,10 +205,24 @@ private enum class RadarLayer(val maxZoom: Int, val stepMinutes: Int, val gibsLa
     RAIN_72H(RAIN_72H_MAX_ZOOM, RADAR_STEP_MINUTES, null, null),
 
     /** Forecast 72-hour rainfall total; same no-animation treatment as [RAIN_72H]. */
-    RAIN_FORECAST_72H(WPC_QPF_MAX_ZOOM, RADAR_STEP_MINUTES, null, null);
+    RAIN_FORECAST_72H(WPC_QPF_MAX_ZOOM, RADAR_STEP_MINUTES, null, null),
+
+    /** NDFD forecast wind speed for the current hour; not animated (yet) - see [NdfdWindTileSource]. */
+    WIND(NDFD_WIND_MAX_ZOOM, RADAR_STEP_MINUTES, null, null);
 
     val isSatellite: Boolean get() = gibsLayer != null
-    val isAnimatable: Boolean get() = this != RAIN_72H && this != RAIN_FORECAST_72H
+    val isAnimatable: Boolean get() = this != RAIN_72H && this != RAIN_FORECAST_72H && this != WIND
+
+    /** Opaque wherever it has data, so the country/state borders are drawn over it. */
+    val needsBorders: Boolean get() = isSatellite || this == WIND
+}
+
+/** Web Mercator bounding box of an osmdroid tile, as "minX,minY,maxX,maxY" meters. */
+private fun webMercatorBbox(pMapTileIndex: Long): String {
+    val tileMeters = WEB_MERCATOR_WORLD_METERS / (1 shl MapTileIndex.getZoom(pMapTileIndex))
+    val minX = -WEB_MERCATOR_WORLD_METERS / 2 + MapTileIndex.getX(pMapTileIndex) * tileMeters
+    val maxY = WEB_MERCATOR_WORLD_METERS / 2 - MapTileIndex.getY(pMapTileIndex) * tileMeters
+    return "$minX,${maxY - tileMeters},${minX + tileMeters},$maxY"
 }
 
 /** WPC QPF rendered per tile: converts the tile's z/x/y to its Web Mercator bounding box and
@@ -207,14 +231,21 @@ private enum class RadarLayer(val maxZoom: Int, val stepMinutes: Int, val gibsLa
  *  sends max-age=0 - so [liveTileSource] stamps it with the current hour. */
 private class WpcQpfTileSource(name: String) :
     OnlineTileSourceBase(name, 0, WPC_QPF_MAX_ZOOM, 256, ".png", arrayOf(WPC_QPF_EXPORT_URL)) {
-    override fun getTileURLString(pMapTileIndex: Long): String {
-        val tileMeters = WEB_MERCATOR_WORLD_METERS / (1 shl MapTileIndex.getZoom(pMapTileIndex))
-        val minX = -WEB_MERCATOR_WORLD_METERS / 2 + MapTileIndex.getX(pMapTileIndex) * tileMeters
-        val maxY = WEB_MERCATOR_WORLD_METERS / 2 - MapTileIndex.getY(pMapTileIndex) * tileMeters
-        return "$baseUrl?bbox=$minX,${maxY - tileMeters},${minX + tileMeters},$maxY" +
+    override fun getTileURLString(pMapTileIndex: Long): String =
+        "$baseUrl?bbox=${webMercatorBbox(pMapTileIndex)}" +
             "&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true" +
             "&layers=show:$WPC_QPF_72H_LAYER&f=image"
-    }
+}
+
+/** NDFD wind speed rendered per tile through WMS GetMap for valid time [validTime]
+ *  (yyyy-MM-ddTHH:00, UTC). [name] must be unique per valid time - osmdroid's disk cache is
+ *  keyed by source name - so [liveTileSource] stamps it with the hour. */
+private class NdfdWindTileSource(name: String, private val validTime: String) :
+    OnlineTileSourceBase(name, 0, NDFD_WIND_MAX_ZOOM, 256, ".png", arrayOf(NDFD_WMS_URL)) {
+    override fun getTileURLString(pMapTileIndex: Long): String =
+        "$baseUrl?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=$NDFD_WIND_LAYER&STYLES=" +
+            "&CRS=EPSG:3857&BBOX=${webMercatorBbox(pMapTileIndex)}&WIDTH=256&HEIGHT=256" +
+            "&FORMAT=image/png&TRANSPARENT=true&VTIT=$validTime"
 }
 
 /** GIBS WMTS tile source for one [RadarLayer] at one [timeStamp] (ISO-8601 UTC, or "default"
@@ -290,6 +321,9 @@ class RadarPanel(
 
     private val updatedAtFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
     private val frameTimestampFormat = SimpleDateFormat("yyyyMMddHHmm", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
+    private val ndfdHourFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:00", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC")
     }
     private val gibsTimeFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:00'Z'", Locale.US).apply {
@@ -386,15 +420,16 @@ class RadarPanel(
                 R.id.radarLayerInfrared -> RadarLayer.INFRARED
                 R.id.radarLayerRain72 -> RadarLayer.RAIN_72H
                 R.id.radarLayerRainForecast72 -> RadarLayer.RAIN_FORECAST_72H
+                R.id.radarLayerWind -> RadarLayer.WIND
                 else -> RadarLayer.RADAR
             }
             if (selected == layer) return@setOnCheckedChangeListener
             // Also stops a running animation: its frames were built for the old layer.
             stopAnimation()
             layer = selected
-            // Only the opaque satellite imagery needs the borders drawn over it; radar and the
-            // rainfall total are transparent where there's no data, so the base map shows through.
-            bordersOverlay.isEnabled = layer.isSatellite
+            // Only the opaque satellite imagery and wind field need the borders drawn over them; radar
+            // and the rainfall totals are transparent where there's no data, so the base map shows through.
+            bordersOverlay.isEnabled = layer.needsBorders
             applyPrecipLegend()
             applyPlayButtonState()
             applyLayerAlpha()
@@ -480,22 +515,24 @@ class RadarPanel(
         RadarLayer.CLOUDS -> CLOUDS_ALPHA
         RadarLayer.INFRARED -> INFRARED_ALPHA
         RadarLayer.RAIN_72H, RadarLayer.RAIN_FORECAST_72H -> 1f
+        RadarLayer.WIND -> WIND_ALPHA
     }
 
-    /** The rainfall total is a single rolling sum with no frames to step through, so its play
-     *  button is dimmed and inert; every other layer animates as before. */
+    /** The rainfall totals and the wind forecast are single images with no frames to step through
+     *  (yet), so their play button is dimmed and inert; every other layer animates as before. */
     private fun applyPlayButtonState() {
         binding.radarPlayButton.isEnabled = layer.isAnimatable
         binding.radarPlayButton.alpha = if (layer.isAnimatable) 1f else 0.3f
     }
 
-    /** Shows the color bar for the two rainfall-total layers (each in its own server's palette)
-     *  and hides it for radar/satellite. It lives in [PanelRadarBinding.radarTopOverlay] with the
+    /** Shows the color bar for the two rainfall-total layers and the wind layer (each in its own
+     *  server's palette) and hides it for radar/satellite. It lives in [PanelRadarBinding.radarTopOverlay] with the
      *  picker, so it fades out and back in along with it. */
     private fun applyPrecipLegend() {
         val legend = when (layer) {
             RadarLayer.RAIN_72H -> PrecipLegend.RAIN_72H
             RadarLayer.RAIN_FORECAST_72H -> PrecipLegend.RAIN_FORECAST_72H
+            RadarLayer.WIND -> PrecipLegend.WIND
             else -> null
         }
         binding.radarPrecipLegend.legend = legend
@@ -559,6 +596,7 @@ class RadarPanel(
                 IdleSubPanelKeys.MAP_IR -> R.id.radarLayerInfrared
                 IdleSubPanelKeys.MAP_RAIN_PAST -> R.id.radarLayerRain72
                 IdleSubPanelKeys.MAP_RAIN_FORECAST -> R.id.radarLayerRainForecast72
+                IdleSubPanelKeys.MAP_WIND -> R.id.radarLayerWind
                 else -> R.id.radarLayerRadar
             }
         )
@@ -941,6 +979,7 @@ class RadarPanel(
             when (layer) {
                 RadarLayer.RAIN_72H -> R.string.radar_rain_72h_updated
                 RadarLayer.RAIN_FORECAST_72H -> R.string.radar_rain_forecast_72h_updated
+                RadarLayer.WIND -> R.string.radar_wind_updated
                 else -> R.string.radar_updated
             },
             updatedAtFormat.format(Date())
@@ -994,6 +1033,9 @@ class RadarPanel(
             "IEM-Q2-72H", 0, RAIN_72H_MAX_ZOOM, 256, ".png", arrayOf(RAIN_72H_TILE_URL), null, EarlyExpiryTilePolicy()
         )
         RadarLayer.RAIN_FORECAST_72H -> WpcQpfTileSource("WPC-QPF-72H-${frameTimestampFormat.format(Date()).take(10)}")
+        RadarLayer.WIND -> Date().let { now ->
+            NdfdWindTileSource("NDFD-WIND-${frameTimestampFormat.format(now).take(10)}", ndfdHourFormat.format(now))
+        }
         // The newest frame that should exist by now, named by its own timestamp so each new
         // 10-minute frame gets a fresh disk-cache key rather than depending on cache expiry.
         else -> historyTileSource(buildFrameTimestamps().last())

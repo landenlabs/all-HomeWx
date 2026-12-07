@@ -35,7 +35,9 @@ object IdleSubPanelKeys {
     const val WEATHER_RAIN = "rain"
     const val MAP_RADAR = "radar"
     const val MAP_CLOUDS = "clouds"
+    /** Kept so a saved "ir" choice still selects the (now hidden) IR layer. */
     const val MAP_IR = "ir"
+    const val MAP_WIND = "wind"
     const val MAP_RAIN_PAST = "rain_past"
     const val MAP_RAIN_FORECAST = "rain_forecast"
 }
@@ -65,7 +67,7 @@ fun IdlePanel.subPanels(context: Context): List<IdleSubPanel> {
             default,
             sub(IdleSubPanelKeys.MAP_RADAR, R.string.radar_layer_radar),
             sub(IdleSubPanelKeys.MAP_CLOUDS, R.string.radar_layer_clouds),
-            sub(IdleSubPanelKeys.MAP_IR, R.string.radar_layer_infrared),
+            sub(IdleSubPanelKeys.MAP_WIND, R.string.radar_layer_wind),
             sub(IdleSubPanelKeys.MAP_RAIN_PAST, R.string.radar_layer_rain72),
             sub(IdleSubPanelKeys.MAP_RAIN_FORECAST, R.string.radar_layer_rain_forecast72)
         )

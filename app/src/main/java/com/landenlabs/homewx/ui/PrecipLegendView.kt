@@ -75,11 +75,39 @@ private val wpcBands: List<Pair<Double, Int>> = listOf(
     20.0 to Color.rgb(255, 192, 183),
 )
 
+/** NDFD wind speed palette, low to high: the 101 equal-width cells of the color bar at the top of
+ *  graphical.weather.gov/images/conus/WindSpd1_conus.png. The digital.weather.gov WMS paints its
+ *  ndfd.conus.windspd tiles with exactly these RGB values (every pixel of a CONUS render matched,
+ *  checked 2026-12-07); the server has no GetLegendGraphic, so this is the only key. */
+private val ndfdWindColors: IntArray = intArrayOf(
+    0xE6E6E6, 0xCCC2C6, 0xC7B2BD, 0xC2A3B7, 0xC396BE, 0xD196CA, 0xE397E1, 0xFB99F9,
+    0xF391F0, 0xEB82E1, 0xD26ED7, 0xBE5ECF, 0xAF52C9, 0x963EBF, 0x822EB7, 0x731EB1,
+    0x5F0EA9, 0x5002A3, 0x2E24A3, 0x2254B7, 0x1978C6, 0x109CD5, 0x04CCE9, 0x00E3F8,
+    0x01E0E8, 0x01DCC0, 0x01D9A2, 0x01D684, 0x01D152, 0x01CD2A, 0x01CC02, 0x3DD104,
+    0x75D504, 0xBBDA04, 0xF3DE04, 0xFFDA00, 0xFFC500, 0xFFA900, 0xFF9400, 0xFF7F00,
+    0xFF6A02, 0xFF4F05, 0xFF3408, 0xFF1809, 0xF3160B, 0xE11311, 0xB40C20, 0xAA081A,
+    0xA20517, 0x960213, 0x3071F2, 0x3D79F2, 0x4981F2, 0x5589F2, 0x6191F2, 0x6D99F2,
+    0x79A2F2, 0x85AAF2, 0x91B2F2, 0x9DBAF2, 0xAAC2F2, 0xB6CAF2, 0xC2D2F2, 0xCEDAF2,
+    0x18F218, 0x2CF222, 0x3EF22D, 0x4FF237, 0x60F241, 0x70F24B, 0x7FF255, 0x8DF260,
+    0x9AF26A, 0xA6F274, 0xB1F27E, 0xBBF288, 0xC5F293, 0xCEF29D, 0xD5F2A7, 0xDCF2B1,
+    0xE2F2BB, 0xE7F2C6, 0xEBF2D0, 0xF2AA18, 0xF2AF27, 0xF2B436, 0xF2B845, 0xF2BD54,
+    0xF2C263, 0xF2C772, 0xF2CC81, 0xF2D18F, 0xF2D69E, 0xF2DBAD, 0xF2E0BC, 0xF2E5CB,
+    0xF21818, 0xF22424, 0xF22F2F, 0xF23A3A, 0xF24646,
+).map { it or 0xFF000000.toInt() }.toIntArray()
+
+/** Width in pixels of that source color bar, and the x of its tick mark for each mph value. The
+ *  cells aren't a whole number of mph wide, so labels go where the source image put them. */
+private const val NDFD_WIND_BAR_PX = 514f
+private val ndfdWindTickPx: Map<Int, Int> = mapOf(
+    5 to 28, 10 to 48, 15 to 73, 20 to 94, 25 to 114, 30 to 140, 40 to 181, 50 to 226,
+    60 to 272, 70 to 313, 80 to 359, 90 to 405, 100 to 446, 110 to 492,
+)
+
 private fun formatInches(inches: Double): String =
     if (inches >= 1 && inches % 1.0 == 0.0) inches.toInt().toString()
     else inches.toString().removePrefix("0")
 
-/** Color scale for one of the radar tab's 72-hour rainfall layers, matching what the tile server
+/** Color scale for one of the radar tab's 72-hour rainfall layers (or the wind layer), matching what the tile server
  *  paints. [colorAt] maps a 0..1 position along the bar to a color; [labels] are the inch values
  *  to mark, each with its 0..1 position. */
 enum class PrecipLegend {
@@ -112,10 +140,26 @@ enum class PrecipLegend {
             listOf(0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0).map { inches ->
                 formatInches(inches) to (wpcBands.indexOfFirst { it.first == inches } / wpcBands.size.toFloat())
             }
+    },
+
+    /** NDFD forecast sustained wind speed (mph), digital.weather.gov WMS ndfd.conus.windspd. */
+    WIND {
+        override fun colorAt(fraction: Float): Int =
+            ndfdWindColors[(fraction * ndfdWindColors.size).toInt().coerceIn(0, ndfdWindColors.size - 1)]
+
+        override val labels: List<Pair<String, Float>> =
+            listOf(5, 10, 20, 30, 40, 50, 60, 80, 100).map { mph ->
+                mph.toString() to (ndfdWindTickPx.getValue(mph) / NDFD_WIND_BAR_PX)
+            }
+
+        override val unit: String = "mph"
     };
 
     abstract fun colorAt(fraction: Float): Int
     abstract val labels: List<Pair<String, Float>>
+
+    /** Appended to the last label. */
+    open val unit: String = "in"
 }
 
 /** Thin horizontal color bar for the radar tab's rainfall layers, spanning the map's width
@@ -170,7 +214,7 @@ class PrecipLegendView @JvmOverloads constructor(
         val pad = dp(2f)
         legend.labels.forEachIndexed { i, (value, fraction) ->
             // Units ride on the last label rather than a separate "in" that would collide with it.
-            val label = if (i == legend.labels.lastIndex) "$value in" else value
+            val label = if (i == legend.labels.lastIndex) "$value ${legend.unit}" else value
             val tx = fraction * w
             canvas.drawLine(tx, 0f, tx, h, tickPaint)
             val textW = textPaint.measureText(label)

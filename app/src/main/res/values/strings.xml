@@ -48,10 +48,12 @@
     <string name="radar_layer_radar">Radar</string>
     <string name="radar_layer_clouds">Clouds</string>
     <string name="radar_layer_infrared">IR</string>
+    <string name="radar_layer_wind">Wind</string>
     <string name="radar_layer_rain72">-72h Rain</string>
     <string name="radar_layer_rain_forecast72">+72h Rain</string>
     <string name="radar_updated">Updated %1$s</string>
     <string name="radar_rain_72h_updated">Past 72h rainfall total - updated %1$s</string>
+    <string name="radar_wind_updated">NWS forecast wind speed, this hour - updated %1$s</string>
     <string name="radar_rain_forecast_72h_updated">Next 72h forecast rainfall (QPF) - updated %1$s</string>
     <string name="radar_play_animation">Play radar animation</string>
     <string name="radar_pause_animation">Pause radar animation</string>
