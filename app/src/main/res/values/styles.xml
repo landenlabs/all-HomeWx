@@ -166,6 +166,19 @@
         <item name="android:visibility">gone</item>
     </style>
 
+    <!-- Sensors / Rivers tab text shown in place of the charts when nothing is configured. -->
+    <style name="graph_setup_hint_text">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">32dp</item>
+        <item name="android:padding">24dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:lineSpacingMultiplier">1.2</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
     <style name="graph_period_radio_button">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>

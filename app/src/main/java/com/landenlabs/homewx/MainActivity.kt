@@ -394,7 +394,6 @@ class MainActivity : AppCompatActivity() {
         }
         syncNightOverlay(AppState.uiState.value)
         sensorAdapter.submit(visibleSensors(AppState.uiState.value.sensors))
-        updateRiverTabVisibility()
         updateNestTabVisibility()
         updateWeatherSourceBadge()
         reloadUserBackgrounds()
@@ -419,19 +418,8 @@ class MainActivity : AppCompatActivity() {
         binding.weatherSourceBadge.setImageResource(badgeRes)
     }
 
-    /** The Rivers tab only shows once the feature is enabled and gauges are selected in
-     *  Settings - both only change while this activity is paused (Settings is a separate
-     *  Activity), so re-checking here on every resume is enough, no need to watch AppState. */
-    private fun updateRiverTabVisibility() {
-        val showRiversTab = RiverGaugeSettings.isEnabled(this) && RiverGaugeSettings.getSelectedGauges(this).isNotEmpty()
-        binding.infoPanelTabBar.riversTabButton.visibility = if (showRiversTab) View.VISIBLE else View.GONE
-        if (!showRiversTab && currentInfoPanel == InfoPanelView.RIVERS) {
-            selectTab(InfoPanelView.NEWS)
-        }
-    }
-
     /** The Nest tab exists only in the wxdata flavor, and only once Nest credentials are saved in
-     *  Settings (a separate Activity) - so, like the Rivers tab, re-checking on resume is enough. */
+     *  Settings (a separate Activity) - so re-checking on resume is enough. */
     private fun updateNestTabVisibility() {
         val showNestTab = CredentialStore.hasNest(this)
         binding.infoPanelTabBar.nestTabButton.visibility = if (showNestTab) View.VISIBLE else View.GONE
@@ -1327,7 +1315,9 @@ class MainActivity : AppCompatActivity() {
      *  [refreshSensorGraphs]. Current values come from [AppState] (already in memory); history
      *  needs an async DB read per gauge. */
     private fun refreshRiverGraphs() {
-        val gauges = RiverGaugeSettings.getSelectedGauges(this).map { gauge ->
+        // Feature switched off counts as "no gauges" - the panel then shows its setup message.
+        val selected = if (RiverGaugeSettings.isEnabled(this)) RiverGaugeSettings.getSelectedGauges(this) else emptyList()
+        val gauges = selected.map { gauge ->
             RiverGaugeSettings.getGaugeLabel(this, gauge.siteId)?.let { gauge.copy(name = it) } ?: gauge
         }
         riverGraphsPanel.setGauges(gauges, AppState.uiState.value.riverReadings)

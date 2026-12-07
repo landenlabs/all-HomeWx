@@ -51,6 +51,10 @@ class SensorGraphsPanel(container: ViewGroup) {
      *  the current-value/room-name text below each chart, since those change every refresh even
      *  when the sensor set itself doesn't. */
     fun setSensors(sensors: List<SensorReading>) {
+        // No active sensors: describe the feature and where to configure it instead of a blank panel.
+        binding.sensorGraphsEmptyText.visibility = if (sensors.isEmpty()) View.VISIBLE else View.GONE
+        binding.sensorGraphsScroll.visibility = if (sensors.isEmpty()) View.GONE else View.VISIBLE
+        if (sensors.isEmpty()) binding.sensorGraphsPeriodGroup.visibility = View.GONE
         if (sensors.map { it.id } != chartsBySensorId.keys.toList()) {
             rebuild(sensors)
         }

@@ -36,6 +36,9 @@ class RiverGraphsPanel(container: ViewGroup) {
      *  refreshes each chart's current-value/gauge-name text, since [latestReadings] changes
      *  every refresh even when the selected gauge set doesn't. */
     fun setGauges(gauges: List<GaugeSite>, latestReadings: Map<String, GaugeReading>) {
+        // Feature off or no gauges picked: describe the feature and where to configure it.
+        binding.riverGraphsEmptyText.visibility = if (gauges.isEmpty()) View.VISIBLE else View.GONE
+        binding.riverGraphsScroll.visibility = if (gauges.isEmpty()) View.GONE else View.VISIBLE
         if (gauges.map { it.siteId } != chartsBySiteId.keys.toList()) {
             rebuild(gauges)
         }
@@ -49,7 +52,7 @@ class RiverGraphsPanel(container: ViewGroup) {
         chartsBySiteId.values.forEach { it.resetView() }
         fullscreenSiteId = null
         applyFullscreen()
-        binding.root.scrollTo(0, 0)
+        binding.riverGraphsScroll.scrollTo(0, 0)
     }
 
     /** Gauge whose chart is expanded (via long-press) to fill the panel, or null for the row layout. */

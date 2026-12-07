@@ -39,6 +39,12 @@
 
     </RadioGroup>
 
+    <!-- Shown instead of the charts when no sensor is active (see SensorGraphsPanel.setSensors). -->
+    <TextView
+        android:id="@+id/sensorGraphsEmptyText"
+        style="@style/graph_setup_hint_text"
+        android:text="@string/sensor_graphs_empty" />
+
     <!-- fillViewport: charts share the height by weight when they all fit at graph_min_height
          (always on tablets, where it's 0); otherwise they hold that minimum and scroll. -->
     <ScrollView

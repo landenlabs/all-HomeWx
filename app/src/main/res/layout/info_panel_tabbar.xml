@@ -67,7 +67,6 @@
         android:padding="12dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_river"
-        android:visibility="gone"
         app:tint="@color/text_secondary" />
 
     <!-- Google Nest thermostat: wxdata flavor only, and only once Nest credentials are set. -->

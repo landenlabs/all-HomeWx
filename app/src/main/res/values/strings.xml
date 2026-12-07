@@ -363,6 +363,9 @@ No location, camera, microphone, contacts, photos or storage permission is used.
     <string name="settings_rivers_searching">Searching for nearby gauges…</string>
     <string name="settings_rivers_no_gauges_found">No river gauges found near that zip code</string>
     <string name="settings_rivers_search_failed">Gauge search failed: %1$s</string>
+    <!-- Empty-state text shown inside the Sensors / Rivers tabs when nothing is configured. -->
+    <string name="sensor_graphs_empty">Sensor graphs show temperature and humidity history for your Govee indoor sensors.\n\nNo sensors are active. To set them up, open Settings &gt; Accounts &amp; Feeds &gt; Govee sensors and enter your Govee API key. Sensors unticked in Settings &gt; Sensors are not shown.</string>
+    <string name="river_graphs_empty">River gauges show water level and flow history from nearby USGS stream gauges.\n\nNo gauges are active. To set them up, open Settings &gt; Rivers, turn on Show river gauges, enter a zip code, tap Find gauges, and tick the gauges to show.</string>
 
     <string name="alert_icon_description">Weather alert active, tap for details</string>
     <string name="alert_panel_title">%1$d weather alert</string>
