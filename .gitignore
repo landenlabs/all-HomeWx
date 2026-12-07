@@ -40,3 +40,6 @@ private/
 # Release build outputs (aab, mapping.txt, native-debug-symbols.zip) - upload to Play, never commit
 /app/release/
 /app/*/release/
+
+# WxData AAR - kept only on the local drive (needed to build the wxdata flavor), not in the repo
+wxdata*.aar
