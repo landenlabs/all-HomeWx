@@ -315,6 +315,9 @@ class NightModePanel(context: Context) {
         if (dataSets.isEmpty()) {
             chart.clear()
         } else {
+            // Clear the tap highlight first - it points at a data-set index, and MPAndroidChart's
+            // drawMarkers NPEs if the new data has fewer sets.
+            chart.highlightValues(null)
             chart.data = LineData(dataSets)
         }
 

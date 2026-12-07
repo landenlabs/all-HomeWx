@@ -270,6 +270,9 @@ object LineChartSetup {
                 }
             }
         }
+        // Clear the tap highlight first - it points at a data-set index, and MPAndroidChart's
+        // drawMarkers NPEs if the new data has fewer sets.
+        chart.highlightValues(null)
         chart.data = LineData(dataSets)
         // Charts are reused across renders (e.g. the forecast panel's precip chart switches
         // between percentage-chance and recorded-inches depending on range) - reset explicitly
@@ -331,6 +334,9 @@ object LineChartSetup {
             chart.clear()
             return
         }
+        // Clear the tap highlight first - it points at a data-set index, and MPAndroidChart's
+        // drawMarkers NPEs if the new data has fewer sets.
+        chart.highlightValues(null)
         chart.data = LineData(dataSets)
         if (leftAxisRange != null) {
             chart.axisLeft.axisMinimum = leftAxisRange.first
@@ -391,6 +397,9 @@ object LineChartSetup {
         val color = ContextCompat.getColor(context, colorRes)
         val overlayColor = ContextCompat.getColor(context, overlayColorRes)
         // The (possibly filled) series goes first so the overlay line draws on top of the fill.
+        // Clear the tap highlight first - it points at a data-set index, and MPAndroidChart's
+        // drawMarkers NPEs if the new data has fewer sets.
+        chart.highlightValues(null)
         chart.data = LineData(
             toDataSets(points, color, YAxis.AxisDependency.RIGHT, filled) +
                 toDataSets(overlayPoints, overlayColor, YAxis.AxisDependency.LEFT, fill = false)
@@ -450,6 +459,9 @@ object LineChartSetup {
             chart.clear()
             return
         }
+        // Clear the tap highlight first - it points at a data-set index, and MPAndroidChart's
+        // drawMarkers NPEs if the new data has fewer sets.
+        chart.highlightValues(null)
         chart.data = LineData(dataSets)
         chart.invalidate()
     }

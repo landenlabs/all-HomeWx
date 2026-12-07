@@ -174,6 +174,9 @@ class RainChartPanel(private val context: Context, binding: PanelForecastBinding
             setDrawValues(false)
             isHighlightEnabled = false
         })
+        // Clear the tap highlight first - it points at a data-set index, and MPAndroidChart's
+        // drawMarkers NPEs if the new data has fewer sets.
+        chart.highlightValues(null)
         chart.data = CombinedData().apply {
             setData(barData)
             if (lastYearEntries.isNotEmpty()) setData(lineData)

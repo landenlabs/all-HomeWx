@@ -156,6 +156,9 @@ class NestChartView(private val context: Context) {
         outdoorRuns.forEach { dataSets += outdoorSet(it) }
         runsOf(samples, maxGapMillis) { it.temperatureF }.forEach { dataSets += tempSet(it) }
 
+        // Clear the tap highlight first - it points at a data-set index, and MPAndroidChart's
+        // drawMarkers NPEs if the new data has fewer sets.
+        chart.highlightValues(null)
         chart.data = LineData(dataSets.filter { it.entryCount > 0 }.toList())
         fitOutdoorAxis(outdoorRuns.flatten().map { it.second })
         LineChartSetup.setLimitLines(chart, context, LineChartSetup.dayBoundaryXValues(samples.map { it.timestampMillis }))

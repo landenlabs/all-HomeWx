@@ -113,6 +113,14 @@ private const val GIBS_BASE_URL = "https://gibs.earthdata.nasa.gov/wmts/epsg3857
 private const val SATELLITE_STEP_MINUTES = 10
 // Measured 2026-10-14: GIBS GeoColor frames lag ~50-60 min, IR ~30 min; newer timestamps 404.
 private const val SATELLITE_LATENCY_MINUTES = 60
+// 2026-12-07: GeoColor also skips frames (e.g. 19:50Z missing while 20:00Z/20:10Z exist), so the
+// frames come from GIBS's DescribeDomains time list instead - see RadarPanel.loadGibsTimes.
+private const val GIBS_TIMES_WINDOW_MINUTES = 6 * 60
+private const val GIBS_TIMES_MAX_AGE_MS = 5 * 60_000L
+
+/** GIBS's available frame times for one layer, oldest first, and when they were fetched
+ *  ([SystemClock.elapsedRealtime]). */
+private class GibsTimes(val fetchedAt: Long, val times: List<Date>)
 
 // Satellite imagery is fully opaque, so it's drawn at partial alpha to leave the base map's
 // roads/borders/labels visible through it. Radar is already transparent where there's no echo.
@@ -162,6 +170,18 @@ private class EarlyExpiryTilePolicy : TileSourcePolicy() {
         maxOf(pNow, super.computeExpirationTime(pHttpExpiresHeader, pHttpCacheControlHeader, pNow) - LIVE_TILE_EARLY_EXPIRY_MS)
 }
 
+/** Ignores the server's cache headers and keeps every tile for [lifetimeMs]. GIBS sends
+ *  "Expires: 1970" + "max-age=0, no-store", so with the default policy every tile lands already
+ *  expired; osmdroid re-requests expired tiles on each redraw and each download triggers a redraw,
+ *  so the visible tiles loop forever (~30 downloads/s seen 2026-12-07) and the rest of the
+ *  viewport never loads. A GIBS frame for a fixed timestamp never changes, so a long life is safe. */
+private class FixedLifetimeTilePolicy(private val lifetimeMs: Long) : TileSourcePolicy() {
+    override fun computeExpirationTime(pHttpExpiresHeader: String?, pHttpCacheControlHeader: String?, pNow: Long): Long =
+        pNow + lifetimeMs
+}
+
+private const val GIBS_TILE_LIFETIME_MS = 24 * 60 * 60_000L
+
 private val RETRY_REDRAW_DELAYS_MS = longArrayOf(1_000L, 3_000L)
 
 /** Which tile layer the radar tab overlays on the base map. [maxZoom] is the deepest zoom level
@@ -201,7 +221,8 @@ private class WpcQpfTileSource(name: String) :
  *  for the newest frame). [name] must be unique per frame - osmdroid's disk cache is keyed by
  *  source name, not URL. */
 private class GibsTileSource(name: String, layer: RadarLayer, private val timeStamp: String) :
-    OnlineTileSourceBase(name, 0, layer.maxZoom, 256, ".png", arrayOf(GIBS_BASE_URL)) {
+    OnlineTileSourceBase(name, 0, layer.maxZoom, 256, ".png", arrayOf(GIBS_BASE_URL), null,
+        FixedLifetimeTilePolicy(GIBS_TILE_LIFETIME_MS)) {
     private val gibsLayer = layer.gibsLayer!!
     private val matrixSet = layer.gibsMatrixSet!!
 
@@ -248,8 +269,9 @@ class RadarPanel(
             // Per-tile logging is off for now. Uncomment to log every tile request/response
             // (url, HTTP status, mime type) under tag "OsmDroid", so failures during
             // prefetch/playback show up in logcat instead of silently rendering blank.
-            // isDebugMode = true
-            // isDebugMapTileDownloader = true
+            // TEMP 2026-12-07 (Clouds layer mostly blank): on in debug builds while diagnosing.
+            isDebugMode = com.landenlabs.homewx.BuildConfig.DEBUG
+            isDebugMapTileDownloader = com.landenlabs.homewx.BuildConfig.DEBUG
             // Must stay off: besides logging, TilesOverlay draws each tile's top/left edge and
             // z/x/y index onto the map when this is set.
             isDebugTileProviders = false
@@ -281,6 +303,8 @@ class RadarPanel(
     private var animationJob: Job? = null
     private var overzoomJob: Job? = null
     private var autoRefreshJob: Job? = null
+    private var gibsTimesJob: Job? = null
+    private val gibsTimes = HashMap<RadarLayer, GibsTimes>()
     private var layer = RadarLayer.RADAR
     private val radarOverlay: TilesOverlay
     /** Animation back buffer, the same kind of layer as [radarTileProvider]/[radarOverlay] and
@@ -423,11 +447,13 @@ class RadarPanel(
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val conn = URL(url).openConnection() as HttpURLConnection
+                // The shared HttpResponseCache can be closed under us ("cache is closed").
+                conn.useCaches = false
                 conn.setRequestProperty("User-Agent", context.packageName)
                 conn.connectTimeout = 10_000
                 conn.readTimeout = 10_000
                 val code = conn.responseCode
-                val bytes = (if (code < 400) conn.inputStream else conn.errorStream)?.use { it.readBytes() }
+                val bytes =(if (code < 400) conn.inputStream else conn.errorStream)?.use { it.readBytes() }
                 val bmp = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                 ALog.i.msg(TAG, "probeLiveTile: ", url, " -> HTTP ", code, " type=", conn.contentType, " bytes=",
                     bytes?.size, " decoded=", bmp?.width, "x", bmp?.height, " zoom=", zoom)
@@ -598,10 +624,11 @@ class RadarPanel(
 
     private fun startAnimation() {
         if (!layer.isAnimatable) return
-        val frameTimes = buildFrameTimestamps()
-        ALog.i.msg(TAG, "startAnimation: ", frameTimes.size, " frames, oldest=", frameTimes.first(), " newest=",
-            frameTimes.last())
         animationJob = lifecycleScope.launch {
+            if (layer.isSatellite) loadGibsTimes(layer)
+            val frameTimes = buildFrameTimestamps()
+            ALog.i.msg(TAG, "startAnimation: ", frameTimes.size, " frames, oldest=", frameTimes.first(), " newest=",
+                frameTimes.last())
             // Main-thread only: which frames are fully in the disk cache and can be played.
             val cached = BooleanArray(frameTimes.size)
             var cachedCount = 0
@@ -800,9 +827,20 @@ class RadarPanel(
         return tiles.toList()
     }
 
-    /** Every [RadarLayer.stepMinutes] UTC mark over the last 2 hours, oldest first - ending
-     *  [SATELLITE_LATENCY_MINUTES] back for the satellite layers, whose newest frames lag. */
+    /** Every [RadarLayer.stepMinutes] UTC mark over the last 2 hours, oldest first. For the
+     *  satellite layers this is the frames GIBS actually has (see [loadGibsTimes]) - its lag
+     *  varies and it skips frames, so a guessed time can 404 every tile. Falls back to marks
+     *  ending [SATELLITE_LATENCY_MINUTES] back if that list hasn't been fetched. */
     private fun buildFrameTimestamps(): List<Date> {
+        if (layer.isSatellite) {
+            val available = gibsTimes[layer]?.times
+            if (!available.isNullOrEmpty()) {
+                val oldest = available.last().time - ANIMATION_HISTORY_MINUTES * 60_000L
+                return available.filter { it.time >= oldest }
+            }
+            ALog.w.msg(TAG, "buildFrameTimestamps: no GIBS time list for ", layer, " - guessing ",
+                SATELLITE_LATENCY_MINUTES, " min latency")
+        }
         val step = layer.stepMinutes
         val latency = if (layer == RadarLayer.RADAR) 0 else SATELLITE_LATENCY_MINUTES
         val flooredNow = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
@@ -815,7 +853,85 @@ class RadarPanel(
             .map { minutesAgo -> Date(flooredNow - minutesAgo * 60_000L) }
     }
 
+    /** Fetches GIBS's list of available frame times for [forLayer] (WMTS DescribeDomains, ~0.5 KB)
+     *  over the last [GIBS_TIMES_WINDOW_MINUTES], unless a list younger than [GIBS_TIMES_MAX_AGE_MS]
+     *  is cached. Returns true if a new list was stored. */
+    private suspend fun loadGibsTimes(forLayer: RadarLayer): Boolean {
+        val cached = gibsTimes[forLayer]
+        if (cached != null && SystemClock.elapsedRealtime() - cached.fetchedAt < GIBS_TIMES_MAX_AGE_MS) return false
+        val now = System.currentTimeMillis()
+        val url = "${GIBS_BASE_URL}1.0.0/${forLayer.gibsLayer}/default/${forLayer.gibsMatrixSet}/all/" +
+            "${gibsTimeFormat.format(Date(now - GIBS_TIMES_WINDOW_MINUTES * 60_000L))}--${gibsTimeFormat.format(Date(now))}.xml"
+        val domain = withContext(Dispatchers.IO) {
+            try {
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.useCaches = false
+                conn.setRequestProperty("User-Agent", context.packageName)
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 10_000
+                val code = conn.responseCode
+                val body = (if (code < 400) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() }
+                val domain = body?.let { Regex("<Domain>(.*?)</Domain>").find(it)?.groupValues?.get(1) }
+                if (code != 200 || domain == null) {
+                    ALog.w.msg(TAG, "loadGibsTimes: ", url, " -> HTTP ", code, " body=", body?.take(300))
+                }
+                domain
+            } catch (e: Exception) {
+                ALog.w.msg(TAG, "loadGibsTimes: ", url, " failed", e)
+                null
+            }
+        } ?: return false
+        // Parsed back on the main thread: gibsTimeFormat (SimpleDateFormat) isn't thread-safe.
+        val times = parseGibsDomain(domain, forLayer.stepMinutes)
+        ALog.i.msg(TAG, "loadGibsTimes: ", forLayer, " domain=", domain, " -> ", times.size, " frames, newest=",
+            times.lastOrNull()?.let(gibsTimeFormat::format))
+        if (times.isEmpty()) return false
+        gibsTimes[forLayer] = GibsTimes(SystemClock.elapsedRealtime(), times)
+        return true
+    }
+
+    /** Expands a WMTS time domain - comma-separated "start/end/PTnM" ranges or single instants -
+     *  into a sorted list of frame times. */
+    private fun parseGibsDomain(domain: String, defaultStepMinutes: Int): List<Date> {
+        val out = sortedSetOf<Long>()
+        domain.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { part ->
+            val pieces = part.split('/')
+            val start = runCatching { gibsTimeFormat.parse(pieces[0]) }.getOrNull()?.time ?: return@forEach
+            if (pieces.size < 2) {
+                out += start
+                return@forEach
+            }
+            val end = runCatching { gibsTimeFormat.parse(pieces[1]) }.getOrNull()?.time ?: return@forEach
+            val stepMin = pieces.getOrNull(2)?.let { Regex("PT(\\d+)M").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+                ?: defaultStepMinutes
+            var t = start
+            while (t <= end) {
+                out += t
+                t += stepMin * 60_000L
+            }
+        }
+        return out.map { Date(it) }
+    }
+
+    /** Satellite layers only: refreshes the GIBS time list in the background and, if the newest
+     *  available frame differs from what's showing, re-shows the live frame. */
+    private fun refreshGibsTimesThenReshow() {
+        if (!layer.isSatellite || gibsTimesJob?.isActive == true) return
+        val forLayer = layer
+        gibsTimesJob = lifecycleScope.launch {
+            if (!loadGibsTimes(forLayer)) return@launch
+            if (layer != forLayer || animationJob != null) return@launch
+            val wanted = liveTileSource()
+            if (wanted.name() != radarTileProvider.tileSource.name()) {
+                ALog.i.msg(TAG, "refreshGibsTimesThenReshow: ", radarTileProvider.tileSource.name(), " -> ", wanted.name())
+                showLiveFrame()
+                probeLiveTile()
+            }
+        }
+    }
+
     private fun showLiveFrame() {
+        refreshGibsTimesThenReshow()
         val source = liveTileSource()
         ALog.i.msg(TAG, "showLiveFrame: layer=", layer, " source=", source.name(), " maxZoom=", source.maximumZoomLevel)
         radarTileProvider.tileSource = source
