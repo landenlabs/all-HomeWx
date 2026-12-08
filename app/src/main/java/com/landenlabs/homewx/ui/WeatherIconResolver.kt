@@ -11,7 +11,7 @@ import com.landenlabs.homewx.R
 /**
  * TWC's icon codes run 0-47, but res/drawable-nodpi only ships art for a subset of them
  * (confirmed by checking the actual daily_snapshot DB: a "Mostly Cloudy" day was saved with
- * iconKey="wx_sun_27n" - conditionText comes from a separate field so it rendered fine while
+ * iconKey="wx_icon_27n" - conditionText comes from a separate field so it rendered fine while
  * the icon silently fell back to "Not Available", even though 27 is an extremely common
  * condition, not an edge case). Rather than ship new art, codes with no dedicated drawable are
  * mapped here to the closest code that does have one, by visual/semantic similarity. Genuinely
@@ -45,21 +45,32 @@ private val ICON_CODE_SUBSTITUTES = mapOf(
 )
 
 /**
- * Resolves a [com.landenlabs.homewx.weather.CurrentConditions.iconKey] (e.g. "wx_sun_30d")
+ * Resolves a [com.landenlabs.homewx.weather.CurrentConditions.iconKey] (e.g. "wx_icon_30d")
  * to the matching drawable in res/drawable-nodpi, substituting the closest available code (see
  * [ICON_CODE_SUBSTITUTES]) before finally falling back to the "Not Available" icon.
  */
-fun Context.weatherIconRes(iconKey: String): Int {
+fun Context.weatherIconRes(rawIconKey: String): Int {
+    val iconKey = normalizeIconKey(rawIconKey)
     resolveIconDrawable(iconKey)?.let { return it }
 
-    val code = iconKey.removePrefix("wx_sun_").dropLast(1).toIntOrNull()
+    val code = iconKey.removePrefix(ICON_PREFIX).dropLast(1).toIntOrNull()
     val suffix = iconKey.takeLast(1)
     val substituteCode = code?.let { ICON_CODE_SUBSTITUTES[it] }
     if (substituteCode != null) {
-        resolveIconDrawable("wx_sun_%02d%s".format(substituteCode, suffix))?.let { return it }
+        resolveIconDrawable("$ICON_PREFIX%02d%s".format(substituteCode, suffix))?.let { return it }
     }
-    return R.drawable.wx_sun_44d
+    return R.drawable.wx_icon_44d
 }
+
+private const val ICON_PREFIX = "wx_icon_"
+
+/** Drawables were renamed wx_sun_NN[d|n] -> wx_icon_NN[d|n]; iconKeys already persisted in the
+ *  weather history DB (and exported CSVs) still carry the old prefix, so map them forward. */
+private const val LEGACY_ICON_PREFIX = "wx_sun_"
+
+private fun normalizeIconKey(iconKey: String): String =
+    if (iconKey.startsWith(LEGACY_ICON_PREFIX)) ICON_PREFIX + iconKey.removePrefix(LEGACY_ICON_PREFIX)
+    else iconKey
 
 private fun Context.resolveIconDrawable(iconKey: String): Int? {
     val resId = resources.getIdentifier(iconKey, "drawable", packageName)
@@ -85,7 +96,7 @@ enum class WeatherBackground(val key: String, val res: Int) {
  * signal. Precipitation (rain or snow) always wins; wind wins over clear/cloudy otherwise.
  */
 fun weatherBackground(iconKey: String, windSpeedMph: Double?): WeatherBackground {
-    val iconCode = iconKey.removePrefix("wx_sun_").dropLast(1).toIntOrNull()
+    val iconCode = normalizeIconKey(iconKey).removePrefix(ICON_PREFIX).dropLast(1).toIntOrNull()
     return when {
         iconCode in PRECIPITATION_ICON_CODES -> WeatherBackground.RAINY
         windSpeedMph != null && windSpeedMph >= WINDY_THRESHOLD_MPH -> WeatherBackground.WINDY

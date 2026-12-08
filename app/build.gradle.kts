@@ -149,6 +149,32 @@ androidComponents {
     }
 }
 
+// ./gradlew listFlavors - print product flavors and the build variants they produce.
+tasks.register("listFlavors") {
+    group = "help"
+    description = "Lists the product flavors and build variants of the app module."
+    // Resolve at configuration time into plain strings (configuration-cache safe).
+    val flavorLines = android.productFlavors.map { f ->
+        val extras = listOfNotNull(
+            f.dimension?.let { "dimension=$it" },
+            "default".takeIf { f.isDefault },
+            f.applicationIdSuffix?.let { "applicationIdSuffix=$it" },
+            f.versionNameSuffix?.let { "versionNameSuffix=$it" },
+        )
+        "  ${f.name}" + if (extras.isEmpty()) "" else "  (${extras.joinToString(", ")})"
+    }
+    val buildTypes = android.buildTypes.map { it.name }
+    val variants = android.productFlavors.flatMap { f ->
+        buildTypes.map { bt -> f.name + bt.replaceFirstChar { it.uppercase() } }
+    }
+    doLast {
+        println("Flavors:")
+        flavorLines.forEach { println(it) }
+        println("Build variants:")
+        variants.forEach { println("  $it") }
+    }
+}
+
 // Include the version in output file names: HomeWx-6.10.31-standard-release.apk / .aab.
 // archivesName covers the APK; the bundle is renamed after the bundle task since its name
 // isn't consistently derived from archivesName across AGP versions.
@@ -165,6 +191,23 @@ tasks.configureEach {
         dir.listFiles { f -> f.extension == "aab" && f.name != target.name }?.forEach { old ->
             target.delete()
             old.renameTo(target)
+        }
+    }
+}
+
+// Android Studio's "Generate Signed Bundle / APK" wizard copies its output (aab/apk,
+// mapping.txt, native-debug-symbols.zip) to app/<flavor>/<buildType>/, outside build/.
+// Remove those folders on clean too. Play keeps the R8 mapping uploaded inside the .aab.
+tasks.named<Delete>("clean") {
+    android.productFlavors.forEach { flavor ->
+        android.buildTypes.forEach { buildType ->
+            delete(layout.projectDirectory.dir("${flavor.name}/${buildType.name}"))
+        }
+    }
+    doLast {
+        android.productFlavors.forEach { flavor ->
+            val dir = layout.projectDirectory.dir(flavor.name).asFile
+            if (dir.isDirectory && dir.list()?.isEmpty() == true) dir.delete()
         }
     }
 }

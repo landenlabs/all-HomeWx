@@ -20,7 +20,7 @@ data class WeatherMetricsPoint(
     val windSpeedMph: Double?,
     val precipitationIn: Double?,
     val pressureInHg: Double?,
-    /** Drawable resource name (no extension) in res/drawable-nodpi, e.g. "wx_sun_30d" - stored
+    /** Drawable resource name (no extension) in res/drawable-nodpi, e.g. "wx_icon_30d" - stored
      *  as-recorded (already resolved from the weather code + day/night at capture time) rather
      *  than the raw numeric weather code, so re-deriving it later doesn't need to guess
      *  day/night from the timestamp. */

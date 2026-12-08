@@ -120,7 +120,7 @@
         android:layout_height="144dp"
         android:layout_marginStart="24dp"
         android:contentDescription="@null"
-        android:src="@drawable/wx_sun_44d"
+        android:src="@drawable/wx_icon_44d"
         app:layout_constraintBottom_toTopOf="@id/currentTempText"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="@id/weatherBackgroundImage"

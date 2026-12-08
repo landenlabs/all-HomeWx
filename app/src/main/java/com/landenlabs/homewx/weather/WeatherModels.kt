@@ -20,7 +20,7 @@ data class CurrentConditions(
     val precipitationIn: Double?,
     val pressureInHg: Double?,
     val conditionText: String,
-    /** Drawable resource name (no extension) in res/drawable-nodpi, e.g. "wx_sun_30d". */
+    /** Drawable resource name (no extension) in res/drawable-nodpi, e.g. "wx_icon_30d". */
     val iconKey: String,
     val observedAtMillis: Long
 )
@@ -32,7 +32,7 @@ data class HourlyForecastEntry(
     val precipitationChancePct: Int?,
     val pressureInHg: Double?,
     val conditionText: String,
-    /** Drawable resource name (no extension) in res/drawable-nodpi, e.g. "wx_sun_30d". */
+    /** Drawable resource name (no extension) in res/drawable-nodpi, e.g. "wx_icon_30d". */
     val iconKey: String
 )
 
@@ -43,7 +43,7 @@ data class DailyForecastEntry(
     val windMaxMph: Double?,
     val precipitationChancePct: Int?,
     val conditionText: String,
-    /** Drawable resource name (no extension) in res/drawable-nodpi, e.g. "wx_sun_30d". */
+    /** Drawable resource name (no extension) in res/drawable-nodpi, e.g. "wx_icon_30d". */
     val iconKey: String,
     /** The rest of these are only populated by [com.landenlabs.homewx.weather.wxdata.WxDataWeatherProvider],
      *  which derives the whole daily entry from a day's worth of hourly samples - Open-Meteo's

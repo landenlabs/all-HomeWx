@@ -33,7 +33,7 @@
             android:adjustViewBounds="true"
             android:contentDescription="@null"
             android:scaleType="fitCenter"
-            tools:src="@drawable/wx_sun_44d" />
+            tools:src="@drawable/wx_icon_44d" />
 
         <LinearLayout
             android:layout_width="0dp"

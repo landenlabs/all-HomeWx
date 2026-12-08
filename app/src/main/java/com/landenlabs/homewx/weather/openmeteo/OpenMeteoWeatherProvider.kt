@@ -255,7 +255,7 @@ class OpenMeteoWeatherProvider : WeatherProvider {
                 else -> 44 // Not Available
             }
             val suffix = if (isDay) "d" else "n"
-            return "wx_sun_%02d%s".format(iconCode, suffix)
+            return "wx_icon_%02d%s".format(iconCode, suffix)
         }
     }
 }

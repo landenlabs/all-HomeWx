@@ -837,7 +837,7 @@ class MainActivity : AppCompatActivity() {
             setPrecipitation(liveConditions.precipitationIn, System.currentTimeMillis())
             binding.pressureValueText.text = formatPressure(liveConditions.pressureInHg, state.pressureTrend6hInHg)
         } else {
-            binding.weatherIcon.setImageResource(R.drawable.wx_sun_44d)
+            binding.weatherIcon.setImageResource(R.drawable.wx_icon_44d)
         }
 
         val extremes = state.dailyExtremes
@@ -902,8 +902,8 @@ class MainActivity : AppCompatActivity() {
         // [bindLiveWeather] hides this grid when there's no live reading - undo that here since
         // a snapshot always has at least placeholder values worth showing.
         binding.weatherDetailsGrid.visibility = View.VISIBLE
-        binding.weatherIcon.setImageResource(weatherIconRes(snapshot.iconKey ?: "wx_sun_44d"))
-        setWeatherBackground(snapshot.iconKey ?: "wx_sun_44d", snapshot.windSpeedMph)
+        binding.weatherIcon.setImageResource(weatherIconRes(snapshot.iconKey ?: "wx_icon_44d"))
+        setWeatherBackground(snapshot.iconKey ?: "wx_icon_44d", snapshot.windSpeedMph)
         binding.currentTempText.text = snapshot.tempF?.roundToInt()?.let { "$it°F" } ?: "--"
         binding.tempTrendText.text = ""
         binding.conditionValueText.text = snapshot.conditionText ?: "--"
@@ -956,8 +956,8 @@ class MainActivity : AppCompatActivity() {
     private fun bindPastPoint(point: WeatherMetricsPoint) {
         // See [bindSnapshotWeather] - same undo of [bindLiveWeather]'s no-data grid hiding.
         binding.weatherDetailsGrid.visibility = View.VISIBLE
-        binding.weatherIcon.setImageResource(weatherIconRes(point.iconKey ?: "wx_sun_44d"))
-        setWeatherBackground(point.iconKey ?: "wx_sun_44d", point.windSpeedMph)
+        binding.weatherIcon.setImageResource(weatherIconRes(point.iconKey ?: "wx_icon_44d"))
+        setWeatherBackground(point.iconKey ?: "wx_icon_44d", point.windSpeedMph)
         binding.currentTempText.text = point.temperatureF?.roundToInt()?.let { "$it°F" } ?: "--"
         binding.tempTrendText.text = ""
         binding.tempTrend4hText.text = ""

@@ -210,12 +210,12 @@ private fun monthDaysInRange(startMillis: Long, endMillis: Long): Set<Int> {
 /**
  * wxdata's `iconCode` is already the same TWC "wx-icons.csv IconCode" numbering that
  * [com.landenlabs.homewx.ui.weatherIconRes] resolves drawable-key strings against (that numbering is
- * where HomeWx's own `wx_sun_NNd`/`wx_sun_NNn` drawable names came from) - no separate mapping
+ * where HomeWx's own `wx_icon_NNd`/`wx_icon_NNn` drawable names came from) - no separate mapping
  * table needed, just the day/night suffix. Codes with no matching drawable already fall back to
  * "Not Available" (44) in [com.landenlabs.homewx.ui.weatherIconRes].
  */
 private fun iconKeyFor(iconCode: Int, dayOrNight: String?): String =
-    "wx_sun_%02d%s".format(iconCode, if (dayOrNight == "N") "n" else "d")
+    "wx_icon_%02d%s".format(iconCode, if (dayOrNight == "N") "n" else "d")
 
 private fun WxCurrentConditions.toCurrentConditions(): CurrentConditions = CurrentConditions(
     temperatureF = temperature?.toDouble(),
