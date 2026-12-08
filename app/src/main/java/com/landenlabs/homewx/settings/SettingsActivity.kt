@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import com.landenlabs.homewx.data.BackupManager
@@ -46,6 +47,8 @@ import com.landenlabs.homewx.rivers.RiverGaugeSettings
 import com.landenlabs.homewx.state.AppState
 import com.landenlabs.homewx.ui.UserBackgroundImages
 import com.landenlabs.homewx.ui.WeatherBackground
+import com.landenlabs.homewx.update.AppUpdateChecker
+import com.landenlabs.homewx.service.RestartWatchdog
 import com.landenlabs.homewx.weather.HomeLocation
 import com.landenlabs.homewx.weather.WeatherSourceConfig
 import com.landenlabs.homewx.weather.WeatherSourceId
@@ -205,6 +208,12 @@ class SettingsActivity : AppCompatActivity() {
         applySystemBarInsetPadding(binding.root)
 
         binding.backButton.setOnClickListener { finish() }
+        binding.updateBannerText.setOnClickListener { AppUpdateChecker.openStorePage(this) }
+        binding.autoRestartAllowButton.setOnClickListener {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        }
 
         binding.exportButton.setOnClickListener {
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.US).format(java.util.Date())
@@ -294,8 +303,22 @@ class SettingsActivity : AppCompatActivity() {
         // Collected live (not just bound once on open) since HomeWxMonitorService keeps polling
         // in the background and can log a new error while this screen is sitting in the foreground.
         lifecycleScope.launch {
-            AppState.uiState.collect { state -> updateErrorsButton(state.errorLog.size) }
+            AppState.uiState.collect { state ->
+                updateErrorsButton(state.errorLog.size)
+                binding.updateBannerText.visibility =
+                    if (state.availableUpdateVersionCode != null) View.VISIBLE else View.GONE
+            }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Re-read here so returning from the system "Display over other apps" screen updates it.
+        binding.autoRestartStatusText.setText(
+            if (RestartWatchdog.canRelaunch(this)) R.string.settings_auto_restart_on else R.string.settings_auto_restart_off
+        )
+        binding.autoRestartAllowButton.visibility =
+            if (RestartWatchdog.canRelaunch(this)) View.GONE else View.VISIBLE
     }
 
     /** BuildConfig.BUILD_TIME ("yyyy-MM-dd HH:mm") as a date-only "31-Oct-26"; the raw string if it can't be parsed. */

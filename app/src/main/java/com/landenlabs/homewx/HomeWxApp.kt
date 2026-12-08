@@ -6,6 +6,7 @@
 package com.landenlabs.homewx
 
 import android.app.Application
+import com.landenlabs.homewx.service.RestartWatchdog
 import com.landenlabs.homewx.weather.WxDataSupport
 import com.squareup.picasso.LruCache
 import com.squareup.picasso.OkHttp3Downloader
@@ -25,6 +26,7 @@ class HomeWxApp : Application() {
         Telemetry.init(this)
         // After Telemetry so the ALog crash handler runs first, then chains to Crashlytics.
         ProcessMonitor.start(this)
+        RestartWatchdog.install(this)
         // A disk cache (on top of Picasso's in-memory LRU) keeps RSS thumbnails
         // available across app/process restarts instead of re-fetching every time.
         val client = OkHttpClient.Builder()

@@ -182,6 +182,8 @@ dependencies {
     implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
     implementation("com.squareup.picasso:picasso:2.71828")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
+    // Play In-App Updates: only used to detect a newer Play Store version (AppUpdateChecker).
+    implementation("com.google.android.play:app-update:2.1.0")
 
     // WxData (see wxdata-integration-notes.md) - a local .aar carries no dependency metadata of
     // its own, so every one of its own dependencies must be declared here explicitly too, even

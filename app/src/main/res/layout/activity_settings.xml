@@ -63,6 +63,19 @@
             tools:text="- v6.04.20 Build: 31-Oct-26, DB v6/1" />
     </LinearLayout>
 
+    <!-- Shown only while a Play Store update is available (AppUpdateChecker); tap opens the store. -->
+    <TextView
+        android:id="@+id/updateBannerText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/update_available"
+        android:padding="10dp"
+        android:text="@string/settings_update_banner"
+        android:textColor="@color/black"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -403,6 +416,36 @@
             <TextView
                 android:id="@+id/backgroundFolderStatusText"
                 style="@style/settings_phone_status_text" />
+
+            <!-- Auto-restart after an update/OS kill needs "Display over other apps" (RestartWatchdog). -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_phone_label"
+                        android:text="@string/settings_auto_restart_label" />
+
+                    <TextView
+                        android:id="@+id/autoRestartStatusText"
+                        style="@style/settings_phone_status_text" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/autoRestartAllowButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_auto_restart_allow" />
+            </LinearLayout>
+
 
             <View style="@style/settings_phone_divider" />
 

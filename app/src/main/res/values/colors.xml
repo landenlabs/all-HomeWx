@@ -23,6 +23,8 @@
          own @color/red background when the network is failing, so it needs a color that still
          reads as distinct against it, not just against the default dark background. -->
     <color name="red_dark">#8B0000</color>
+    <!-- Settings gear tint + Settings banner when a Play Store update is available. -->
+    <color name="update_available">#34C759</color>
     <!-- Low-battery readout next to the lux text: yellow for 25..49%, @color/red below 25%. -->
     <color name="battery_low">#FFD60A</color>
     <color name="icon_white">@color/white</color>

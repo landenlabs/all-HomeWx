@@ -43,6 +43,7 @@ import com.landenlabs.homewx.settings.AppSettings
 import com.landenlabs.homewx.settings.CredentialStore
 import com.landenlabs.homewx.notification.WeatherNotification
 import com.landenlabs.homewx.state.AppState
+import com.landenlabs.homewx.update.AppUpdateChecker
 import com.landenlabs.homewx.weather.DailyExtreme
 import com.landenlabs.homewx.weather.DailyExtremes
 import com.landenlabs.homewx.weather.HomeLocation
@@ -172,6 +173,14 @@ class HomeWxMonitorService : LifecycleService() {
                 }
                 setNetworkReachable(reachable)
                 delay(NETWORK_WATCHDOG_INTERVAL_MS)
+            }
+        }
+
+        // Play Store update check: gear turns green + Settings banner when a newer version exists.
+        lifecycleScope.launch {
+            while (true) {
+                AppUpdateChecker.check(this@HomeWxMonitorService)
+                delay(UPDATE_CHECK_INTERVAL_MS)
             }
         }
 
@@ -676,6 +685,7 @@ class HomeWxMonitorService : LifecycleService() {
         private const val ALERT_POLL_INTERVAL_MS = 5 * 60 * 1000L
         private const val RIVER_BACKFILL_MILLIS = 7 * 24 * 60 * 60 * 1000L
         private const val NETWORK_WATCHDOG_INTERVAL_MS = 30 * 1000L
+        private const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
         private const val RETRY_BASE_MS = 20 * 1000L
 
         fun start(context: Context) {

@@ -627,11 +627,18 @@ class MainActivity : AppCompatActivity() {
                 )
                 updateWeatherDateTimeBackground(state)
 
-                // Stays red until the Errors panel is opened and cleared, independent of whether
-                // the live network/weather problem that caused them has since recovered - so a
-                // transient failure isn't lost the moment the date/time bar goes back to normal.
+                // Green while a Play Store update is waiting (Settings shows the banner + link).
+                // Otherwise red stays until the Errors panel is opened and cleared, independent of
+                // whether the live network/weather problem that caused them has since recovered -
+                // so a transient failure isn't lost the moment the date/time bar goes back to normal.
                 binding.settingsButton.imageTintList = ColorStateList.valueOf(
-                    getColor(if (state.errorLog.isNotEmpty()) R.color.red_dark else R.color.text_secondary)
+                    getColor(
+                        when {
+                            state.availableUpdateVersionCode != null -> R.color.update_available
+                            state.errorLog.isNotEmpty() -> R.color.red_dark
+                            else -> R.color.text_secondary
+                        }
+                    )
                 )
             }
         }

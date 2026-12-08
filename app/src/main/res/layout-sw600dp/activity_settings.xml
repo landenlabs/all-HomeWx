@@ -54,6 +54,19 @@
     </LinearLayout>
 
 
+    <!-- Shown only while a Play Store update is available (AppUpdateChecker); tap opens the store. -->
+    <TextView
+        android:id="@+id/updateBannerText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/update_available"
+        android:padding="14dp"
+        android:text="@string/settings_update_banner"
+        android:textColor="@color/black"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -411,6 +424,40 @@
                 android:layout_marginTop="4dp"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
+
+            <!-- Auto-restart after an update/OS kill needs "Display over other apps" (RestartWatchdog). -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/settings_label"
+                        android:text="@string/settings_auto_restart_label" />
+
+                    <TextView
+                        android:id="@+id/autoRestartStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/autoRestartAllowButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_auto_restart_allow" />
+            </LinearLayout>
+
 
 
             <View style="@style/settings_divider" />

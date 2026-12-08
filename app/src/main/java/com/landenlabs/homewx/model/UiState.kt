@@ -58,5 +58,7 @@ data class UiState(
     val nestThermostats: List<NestThermostat> = emptyList(),
     val nestUpdatedAtMillis: Long? = null,
     val nestError: String? = null,
-    val errorLog: List<AppErrorEntry> = emptyList()
+    val errorLog: List<AppErrorEntry> = emptyList(),
+    /** Play Store versionCode newer than the installed one, or null; see AppUpdateChecker. */
+    val availableUpdateVersionCode: Int? = null
 )

@@ -238,6 +238,11 @@
     <string name="settings_bg_folder_choose">Choose folder…</string>
     <string name="settings_bg_folder_clear">Clear</string>
     <string name="settings_bg_folder_help">Help</string>
+    <string name="settings_update_banner">A new version of HomeWx is available. Tap here to update in the Play Store.</string>
+    <string name="settings_auto_restart_label">Auto-restart after updates</string>
+    <string name="settings_auto_restart_allow">Allow</string>
+    <string name="settings_auto_restart_on">On - the dashboard comes back a few minutes after an update or system kill.</string>
+    <string name="settings_auto_restart_off">Off - needs \"Display over other apps\" permission. Tap Allow, then turn on HomeWx.</string>
     <string name="settings_bg_folder_help_no_browser">No browser found. See %1$s</string>
     <string name="settings_bg_folder_builtin">Using the built-in images. Choose a folder with files named wx_bg_clear, wx_bg_cloudy, wx_bg_rainy or wx_bg_windy, optionally followed by _anything (e.g. wx_bg_clear_002.png), as .jpg, .png or .webp. One is picked at random and changes every hour.</string>
     <string name="settings_bg_folder_found">%1$s: %2$d images (clear %3$d, cloudy %4$d, rainy %5$d, windy %6$d). Conditions with none use the built-in image.</string>
