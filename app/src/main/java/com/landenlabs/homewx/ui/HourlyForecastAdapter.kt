@@ -137,7 +137,7 @@ class HourlyForecastAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     if (isCurrentHour(entry.timeMillis)) R.color.accent_day_marker else R.color.accent_cool
                 )
             )
-            binding.hourlyCardIcon.setImageResource(context.weatherIconRes(entry.iconKey))
+            binding.hourlyCardIcon.setWeatherIcon(entry.iconKey)
 
             val tempRounded = entry.temperatureF?.roundToInt()
             binding.hourlyCardTempText.text = tempRounded?.let { "$it°F" } ?: "--"

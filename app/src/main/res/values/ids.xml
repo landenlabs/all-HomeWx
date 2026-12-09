@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ImageView tag: drawable res currently shown by WeatherIconResolver.setWeatherIcon(). -->
+    <item name="weather_icon_res" type="id" />
+</resources>

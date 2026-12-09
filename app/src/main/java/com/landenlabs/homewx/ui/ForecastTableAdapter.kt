@@ -191,7 +191,7 @@ class ForecastTableAdapter : RecyclerView.Adapter<ForecastTableAdapter.ViewHolde
                 binding.tableIcon.visibility = View.INVISIBLE
             } else {
                 binding.tableIcon.visibility = View.VISIBLE
-                binding.tableIcon.setImageResource(context.weatherIconRes(row.iconKey))
+                binding.tableIcon.setWeatherIcon(row.iconKey)
             }
             binding.tableTempText.set(row.tempText, row.tempColorRes)
             binding.tableWindText.set(row.windText, row.windColorRes)

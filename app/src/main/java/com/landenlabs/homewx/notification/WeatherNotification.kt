@@ -13,10 +13,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.landenlabs.homewx.MainActivity
 import com.landenlabs.homewx.R
 import com.landenlabs.homewx.model.UiState
@@ -115,8 +115,9 @@ object WeatherNotification {
     }
 
     private fun loadIcon(context: Context, iconKey: String): Bitmap? {
-        val bitmap = BitmapFactory.decodeResource(context.resources, context.weatherIconRes(iconKey)) ?: return null
-        return Bitmap.createScaledBitmap(bitmap, LARGE_ICON_PX, LARGE_ICON_PX, true)
+        // Rendered via Drawable (not BitmapFactory) so vector / animated-vector icons work too.
+        val drawable = ContextCompat.getDrawable(context, weatherIconRes(iconKey)) ?: return null
+        return drawable.toBitmap(LARGE_ICON_PX, LARGE_ICON_PX)
     }
 
     private fun formatWind(speedMph: Double?, directionDeg: Double?): String? {

@@ -69,8 +69,9 @@ import com.landenlabs.homewx.ui.SensorAdapter
 import com.landenlabs.homewx.ui.SensorChartPanel
 import com.landenlabs.homewx.ui.SensorGraphsPanel
 import com.landenlabs.homewx.ui.UserBackgroundImages
+import com.landenlabs.homewx.ui.WX_NONE
 import com.landenlabs.homewx.ui.weatherBackground
-import com.landenlabs.homewx.ui.weatherIconRes
+import com.landenlabs.homewx.ui.setWeatherIcon
 import com.landenlabs.homewx.weather.DailyExtreme
 import com.landenlabs.homewx.weather.DailyForecastEntry
 import com.landenlabs.homewx.weather.WeatherForecast
@@ -827,7 +828,7 @@ class MainActivity : AppCompatActivity() {
         // data that's technically present but empty, when what's actually true is "unavailable."
         binding.weatherDetailsGrid.visibility = if (liveConditions != null) View.VISIBLE else View.GONE
         if (liveConditions != null) {
-            binding.weatherIcon.setImageResource(weatherIconRes(liveConditions.iconKey))
+            binding.weatherIcon.setWeatherIcon(liveConditions.iconKey)
             setWeatherBackground(liveConditions.iconKey, liveConditions.windSpeedMph)
             binding.conditionValueText.text = liveConditions.conditionText
             binding.humidityValueText.text = liveConditions.humidityPct?.roundToInt()?.let { "$it%" } ?: "--"
@@ -837,7 +838,7 @@ class MainActivity : AppCompatActivity() {
             setPrecipitation(liveConditions.precipitationIn, System.currentTimeMillis())
             binding.pressureValueText.text = formatPressure(liveConditions.pressureInHg, state.pressureTrend6hInHg)
         } else {
-            binding.weatherIcon.setImageResource(R.drawable.wx_icon_44d)
+            binding.weatherIcon.setWeatherIcon(WX_NONE)
         }
 
         val extremes = state.dailyExtremes
@@ -902,8 +903,8 @@ class MainActivity : AppCompatActivity() {
         // [bindLiveWeather] hides this grid when there's no live reading - undo that here since
         // a snapshot always has at least placeholder values worth showing.
         binding.weatherDetailsGrid.visibility = View.VISIBLE
-        binding.weatherIcon.setImageResource(weatherIconRes(snapshot.iconKey ?: "wx_icon_44d"))
-        setWeatherBackground(snapshot.iconKey ?: "wx_icon_44d", snapshot.windSpeedMph)
+        binding.weatherIcon.setWeatherIcon(snapshot.iconKey)
+        setWeatherBackground(snapshot.iconKey ?: WX_NONE, snapshot.windSpeedMph)
         binding.currentTempText.text = snapshot.tempF?.roundToInt()?.let { "$it°F" } ?: "--"
         binding.tempTrendText.text = ""
         binding.conditionValueText.text = snapshot.conditionText ?: "--"
@@ -925,7 +926,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindForecastWeather(entry: DailyForecastEntry) {
         // See [bindSnapshotWeather] - same undo of [bindLiveWeather]'s no-data grid hiding.
         binding.weatherDetailsGrid.visibility = View.VISIBLE
-        binding.weatherIcon.setImageResource(weatherIconRes(entry.iconKey))
+        binding.weatherIcon.setWeatherIcon(entry.iconKey)
         setWeatherBackground(entry.iconKey, windSpeedMph = null)
         binding.currentTempText.text = entry.highF?.roundToInt()?.let { "$it°F" } ?: "--"
         binding.tempTrendText.text = entry.lowF?.roundToInt()?.let { "Low $it°F" } ?: ""
@@ -956,8 +957,8 @@ class MainActivity : AppCompatActivity() {
     private fun bindPastPoint(point: WeatherMetricsPoint) {
         // See [bindSnapshotWeather] - same undo of [bindLiveWeather]'s no-data grid hiding.
         binding.weatherDetailsGrid.visibility = View.VISIBLE
-        binding.weatherIcon.setImageResource(weatherIconRes(point.iconKey ?: "wx_icon_44d"))
-        setWeatherBackground(point.iconKey ?: "wx_icon_44d", point.windSpeedMph)
+        binding.weatherIcon.setWeatherIcon(point.iconKey)
+        setWeatherBackground(point.iconKey ?: WX_NONE, point.windSpeedMph)
         binding.currentTempText.text = point.temperatureF?.roundToInt()?.let { "$it°F" } ?: "--"
         binding.tempTrendText.text = ""
         binding.tempTrend4hText.text = ""
