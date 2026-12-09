@@ -13,7 +13,8 @@ import com.landenlabs.homewx.R
 /**
  * TWC icon code (0-47) -> drawable. Several codes can point at the same image, and a target may
  * be a plain bitmap (wx_icon_NNd) or an `<animated-vector>` (wxa_*) - [setWeatherIcon] starts the
- * animation when it is one. Day/night is ignored for now: every code maps to its day image.
+ * animation when it is one. This is the day table; night keys check [NIGHT_ICON_CODE_DRAWABLES]
+ * first and fall back here.
  *
  * Codes with no dedicated art point at the closest code that has one (visual/semantic
  * similarity; e.g. a "Mostly Cloudy" day was saved as iconKey="wx_icon_27n" and used to fall
@@ -125,15 +126,48 @@ private val ICON_CODE_DRAWABLES: HashMap<Int, Int> = hashMapOf(
     47 to R.drawable.wxa_tstorm   // Scattered Thunderstorms (Night) -> Thunderstorms
 )
 
+/**
+ * Night overrides, consulted before [ICON_CODE_DRAWABLES] when the iconKey is a night key (see
+ * [isNightIconKey]). Only codes whose night art differs need an entry - anything missing falls
+ * through to the day table (clouds, rain, snow, storms look the same at night). Day-only codes
+ * (32 Sunny, 34 Mostly Sunny, 30 Partly Cloudy, 36 Hot) are listed too, so a provider that sends
+ * a day code with a night suffix still gets the moon.
+ *
+ * Add animated night variants here as they're made (e.g. 31 to R.drawable.wxa_clear_night).
+ */
+private val NIGHT_ICON_CODE_DRAWABLES: HashMap<Int, Int> = hashMapOf(
+    29 to R.drawable.wx_icon_29n, // Partly Cloudy (Night)
+    30 to R.drawable.wx_icon_29n, // Partly Cloudy (Day) at night -> Partly Cloudy (Night)
+    31 to R.drawable.wx_icon_31n, // Clear (Night)
+    32 to R.drawable.wx_icon_31n, // Sunny at night -> Clear (Night)
+    33 to R.drawable.wx_icon_33n, // Fair/Mostly Clear (Night)
+    34 to R.drawable.wx_icon_33n, // Fair/Mostly Sunny (Day) at night -> Fair (Night)
+    36 to R.drawable.wx_icon_31n  // Hot at night -> Clear (Night)
+)
+
+/** TWC icon codes that only exist for night, so they mean night even without an "n" suffix. */
+private val NIGHT_ONLY_ICON_CODES = setOf(27, 29, 31, 33, 45, 46, 47)
+
 private val NO_ICON_RES = R.drawable.wx_icon_44d
 
 /**
  * Resolves a [com.landenlabs.homewx.weather.CurrentConditions.iconKey] (e.g. "wx_icon_30d")
- * to its drawable via [ICON_CODE_DRAWABLES], falling back to the "Not Available" icon.
+ * to its drawable, falling back to the "Not Available" icon. Night keys try
+ * [NIGHT_ICON_CODE_DRAWABLES] first, then the day table [ICON_CODE_DRAWABLES].
+ *
+ * Day vs night comes from the key itself: both providers already encode it per reading
+ * (Open-Meteo `is_day`, wxdata `dayOrNight`) as the trailing d/n and as TWC night codes, and
+ * it's persisted with history rows - so the icon always agrees with the provider's condition.
  */
 @DrawableRes
-fun weatherIconRes(iconKey: String?): Int =
-    iconKey?.let { iconCode(it) }?.let { ICON_CODE_DRAWABLES[it] } ?: NO_ICON_RES
+fun weatherIconRes(iconKey: String?): Int {
+    val code = iconKey?.let { iconCode(it) } ?: return NO_ICON_RES
+    if (isNightIconKey(iconKey, code)) NIGHT_ICON_CODE_DRAWABLES[code]?.let { return it }
+    return ICON_CODE_DRAWABLES[code] ?: NO_ICON_RES
+}
+
+private fun isNightIconKey(iconKey: String, code: Int): Boolean =
+    code in NIGHT_ONLY_ICON_CODES || iconKey.endsWith("n")
 
 /**
  * Shows the weather icon for [iconKey]; if the drawable is an animated-vector it is started.
