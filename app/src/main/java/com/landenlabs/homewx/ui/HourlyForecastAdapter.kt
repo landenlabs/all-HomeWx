@@ -39,8 +39,11 @@ private sealed class HourlyRow {
  * get a blue border. Failing that, cards tied for the highest temp of the whole set get yellow
  * temp text plus a yellow border. Failing that, cards tied for the lowest temp get purple temp
  * text plus a purple border. Only the first matching condition's border is drawn.
+ * Independent of borders, temps at/below 32°F are purple and winds at/above 20 mph are red
+ * ([cardTempColorRes], [cardWindColorRes]).
+ * Keep [R.string.hourly_legend_html] (shown on card tap) in step with these rules.
  */
-class HourlyForecastAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+class HourlyForecastAdapter(private val onHourCardClick: () -> Unit) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private var rows: List<HourlyRow> = emptyList()
     private var maxTempRounded: Int? = null
@@ -89,6 +92,7 @@ class HourlyForecastAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             DayHeaderViewHolder(binding, dayOfWeekFormat, dateFormat)
         } else {
             val binding = ItemForecastHourlyCardBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            binding.root.setOnClickListener { onHourCardClick() }
             HourViewHolder(binding, hourFormat)
         }
 
@@ -144,17 +148,12 @@ class HourlyForecastAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             val isMaxTemp = tempRounded != null && tempRounded == maxTempRounded
             val isMinTemp = tempRounded != null && tempRounded == minTempRounded
             binding.hourlyCardTempText.setTextColor(
-                ContextCompat.getColor(
-                    context,
-                    when {
-                        isMaxTemp -> R.color.accent_warm
-                        isMinTemp -> R.color.accent_purple
-                        else -> R.color.text_primary
-                    }
-                )
+                ContextCompat.getColor(context, cardTempColorRes(tempRounded, isHottest = isMaxTemp, isColdest = isMinTemp))
             )
 
-            binding.hourlyCardWindText.text = entry.windSpeedMph?.roundToInt()?.let { "$it mph" } ?: "--"
+            val windRounded = entry.windSpeedMph?.roundToInt()
+            binding.hourlyCardWindText.text = windRounded?.let { "$it mph" } ?: "--"
+            binding.hourlyCardWindText.setTextColor(ContextCompat.getColor(context, cardWindColorRes(windRounded)))
 
             val precipChance = entry.precipitationChancePct
             binding.hourlyCardPrecipText.text = precipChance?.let { "$it%" } ?: "--"

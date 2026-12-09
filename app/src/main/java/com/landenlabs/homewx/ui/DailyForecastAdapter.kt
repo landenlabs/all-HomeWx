@@ -22,7 +22,8 @@ import kotlin.math.roundToInt
 /** Cards tied for the highest precipitation chance of the whole set (when that chance is >= 50%)
  *  get a blue border. Failing that, cards tied for the highest high temp get yellow high-temp
  *  text plus a yellow border. Failing that, cards tied for the lowest low temp get purple
- *  low-temp text plus a purple border. Only the first matching condition's border is drawn. */
+ *  low-temp text plus a purple border. Only the first matching condition's border is drawn.
+ *  Independent of borders, temps at/below 32°F are purple and winds at/above 20 mph are red. */
 class DailyForecastAdapter(private val onItemClick: (DailyForecastEntry) -> Unit) : RecyclerView.Adapter<DailyForecastAdapter.ViewHolder>() {
 
     private var days: List<DailyForecastEntry> = emptyList()
@@ -77,16 +78,18 @@ class DailyForecastAdapter(private val onItemClick: (DailyForecastEntry) -> Unit
             binding.forecastCardHighText.text = highRounded?.let { "$it°F" } ?: "--"
             val isMaxHigh = highRounded != null && highRounded == maxHighRounded
             binding.forecastCardHighText.setTextColor(
-                ContextCompat.getColor(context, if (isMaxHigh) R.color.accent_warm else R.color.text_primary)
+                ContextCompat.getColor(context, cardTempColorRes(highRounded, isHottest = isMaxHigh))
             )
 
-            binding.forecastCardWindText.text = entry.windMaxMph?.roundToInt()?.let { "$it mph" } ?: "--"
+            val windRounded = entry.windMaxMph?.roundToInt()
+            binding.forecastCardWindText.text = windRounded?.let { "$it mph" } ?: "--"
+            binding.forecastCardWindText.setTextColor(ContextCompat.getColor(context, cardWindColorRes(windRounded)))
 
             val lowRounded = entry.lowF?.roundToInt()
             binding.forecastCardLowText.text = lowRounded?.let { "$it°F" } ?: "--"
             val isMinLow = lowRounded != null && lowRounded == minLowRounded
             binding.forecastCardLowText.setTextColor(
-                ContextCompat.getColor(context, if (isMinLow) R.color.accent_purple else R.color.text_primary)
+                ContextCompat.getColor(context, cardTempColorRes(lowRounded, isColdest = isMinLow))
             )
 
             val precipChance = entry.precipitationChancePct

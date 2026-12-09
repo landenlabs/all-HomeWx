@@ -142,13 +142,25 @@
                     app:layout_constraintStart_toStartOf="@id/weatherBackgroundImage"
                     app:layout_constraintTop_toTopOf="@id/weatherBackgroundImage" />
 
+                <!-- 24-hour day/night timeline (ui/DayTimelineBar.kt): 10dp down from the top of the
+                     weather panel, 80% of its width, centered. Drawn above the scrim, under everything else. -->
+                <com.landenlabs.homewx.ui.DayTimelineBar
+                    android:id="@+id/dayTimelineBar"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/day_timeline_bar_height"
+                    android:layout_marginTop="@dimen/day_timeline_bar_margin_top"
+                    app:layout_constraintEnd_toEndOf="@id/weatherBackgroundImage"
+                    app:layout_constraintStart_toStartOf="@id/weatherBackgroundImage"
+                    app:layout_constraintTop_toTopOf="@id/weatherBackgroundImage"
+                    app:layout_constraintWidth_percent="0.8" />
+
                 <!-- icon + big temperature, centered as a packed chain within the block -->
                 <ImageView
                     android:id="@+id/weatherIcon"
                     android:layout_width="116dp"
                     android:layout_height="116dp"
                     android:layout_marginStart="16dp"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="28dp"
                     android:contentDescription="@null"
                     android:src="@drawable/wx_icon_44d"
                     app:layout_constraintBottom_toTopOf="@id/currentTempText"
@@ -202,7 +214,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="24dp"
                     android:layout_marginEnd="16dp"
                     android:layout_marginBottom="4dp"
                     android:columnCount="2"

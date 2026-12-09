@@ -76,6 +76,8 @@ import com.landenlabs.homewx.ui.weatherBackground
 import com.landenlabs.homewx.ui.setWeatherIcon
 import com.landenlabs.homewx.weather.DailyExtreme
 import com.landenlabs.homewx.weather.DailyForecastEntry
+import com.landenlabs.homewx.weather.HomeLocation
+import com.landenlabs.homewx.weather.SunCalculator
 import com.landenlabs.homewx.weather.WeatherForecast
 import com.landenlabs.homewx.weather.WeatherSourceConfig
 import com.landenlabs.homewx.weather.WeatherSourceId
@@ -275,7 +277,10 @@ class MainActivity : AppCompatActivity() {
         val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         grid.measure(unspecified, unspecified)
         val fitsWidth = grid.measuredWidth <= grid.width
-        val fitsHeight = binding.weatherScroll != null || grid.measuredHeight <= binding.weatherBackgroundImage.height
+        // Tablets: the grid is centered below the day/night bar, so that strip isn't available.
+        val barStrip = binding.dayTimelineBar.bottom - binding.weatherBackgroundImage.top
+        val fitsHeight = binding.weatherScroll != null ||
+            grid.measuredHeight <= binding.weatherBackgroundImage.height - barStrip
         return fitsWidth && fitsHeight
     }
 
@@ -603,6 +608,21 @@ class MainActivity : AppCompatActivity() {
             reportPanelCloseJob = null
             reportPanel.close()
         }
+    }
+
+    /** Day/night bar for whichever day the weather panel is showing, with the red "now" tick
+     *  only when that's today. Sun times are computed on the device for the home location, so
+     *  this is cheap enough for every clock tick. */
+    private fun updateDayTimeline() {
+        val now = System.currentTimeMillis()
+        // Mid-day of the viewed day, so a DST shift can't push it onto a neighboring day.
+        val dayMillis = viewingPastPoint?.timestampMillis
+            ?: (startOfDay(now) + viewingDayOffset * DAY_MILLIS + DAY_MILLIS / 2)
+        val home = HomeLocation.current(this)
+        binding.dayTimelineBar.bind(
+            SunCalculator.sunTimes(home.latitude, home.longitude, dayMillis),
+            nowMillis = now.takeIf { isSameDay(dayMillis, now) }
+        )
     }
 
     private fun isOnView(view: View, rawX: Float, rawY: Float): Boolean {
@@ -1076,6 +1096,7 @@ class MainActivity : AppCompatActivity() {
         bindPastPoint(point)
         binding.weatherDateTimeText.text = "${weatherDateTimeFormat.format(Date(point.timestampMillis))} (recorded)"
         updateWeatherDateTimeBackground()
+        updateDayTimeline()
         scheduleForecastPreviewRevert()
     }
 
@@ -1113,6 +1134,7 @@ class MainActivity : AppCompatActivity() {
             bindLiveWeather(AppState.uiState.value)
             binding.weatherDateTimeText.text = weatherDateTimeFormat.format(Date())
             updateWeatherDateTimeBackground()
+            updateDayTimeline()
             return
         }
         val dayMillis = startOfDay(System.currentTimeMillis()) + viewingDayOffset * DAY_MILLIS
@@ -1126,6 +1148,7 @@ class MainActivity : AppCompatActivity() {
             bindForecastWeather(entry)
             binding.weatherDateTimeText.text = "${historicalDayFormat.format(Date(dayMillis))} (forecast)"
             updateWeatherDateTimeBackground()
+            updateDayTimeline()
             return
         }
         lifecycleScope.launch {
@@ -1139,6 +1162,7 @@ class MainActivity : AppCompatActivity() {
             bindSnapshotWeather(snapshot)
             binding.weatherDateTimeText.text = historicalDayFormat.format(Date(dayMillis))
             updateWeatherDateTimeBackground()
+            updateDayTimeline()
         }
     }
 
@@ -1421,6 +1445,7 @@ class MainActivity : AppCompatActivity() {
                 if (viewingDayOffset == 0) {
                     binding.weatherDateTimeText.text = weatherDateTimeFormat.format(Date())
                 }
+                updateDayTimeline()
                 updateSensorsTitle()
                 delay(30_000L)
             }

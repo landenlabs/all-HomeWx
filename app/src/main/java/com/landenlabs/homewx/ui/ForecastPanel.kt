@@ -48,7 +48,7 @@ class ForecastPanel(
 
     private val pastAdapter = PastForecastAdapter(onPastCardClick)
     private val dailyAdapter = DailyForecastAdapter(onDailyCardClick)
-    private val hourlyAdapter = HourlyForecastAdapter()
+    private val hourlyAdapter = HourlyForecastAdapter { HourlyCardLegendDialog.show(context) }
     private val layoutManager = GridLayoutManager(context, 1)
     // Resource-qualified: 200dp on tablets (sw600dp), narrower on phones so two cards fit side by side.
     private val cardMinWidthPx = context.resources.getDimensionPixelSize(R.dimen.forecast_card_min_width)

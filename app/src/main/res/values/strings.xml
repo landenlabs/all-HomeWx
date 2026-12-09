@@ -402,4 +402,25 @@ No location, camera, microphone, contacts, photos or storage permission is used.
     <string name="error_log_share">Share</string>
     <string name="error_log_empty">No errors recorded</string>
     <string name="error_log_share_subject">All HomeWx error log</string>
+    <string name="hourly_legend_title">Hourly card colors</string>
+    <!-- Hourly card legend (tap any hourly card). Keep in step with HourlyForecastAdapter.
+         Format args: 1=current-hour green, 2=time blue, 3=hottest yellow, 4=coldest purple,
+         5=rain blue, 6=strong-wind red. Literal percent signs must be doubled. -->
+    <string name="hourly_legend_html"><![CDATA[
+<p><b>Time</b><br/>
+<font color="%1$s"><b>Green</b></font> time is the current hour; other hours are <font color="%2$s"><b>blue</b></font>.</p>
+
+<p><b>Borders</b> (compared across all hours shown; only one border per card)<br/>
+<font color="%5$s"><b>Blue border</b></font> - the hour(s) with the highest chance of rain, only when that chance is 50%% or more.<br/>
+<font color="%3$s"><b>Yellow border</b></font> - the hottest hour(s).<br/>
+<font color="%4$s"><b>Purple border</b></font> - the coldest hour(s).<br/>
+If an hour qualifies for more than one, blue wins over yellow, and yellow over purple.</p>
+
+<p><b>Values</b><br/>
+<font color="%4$s"><b>Purple</b></font> temperature - 32°F or colder, and the coldest hour(s).<br/>
+<font color="%3$s"><b>Yellow</b></font> temperature - hottest hour(s), unless 32°F or colder.<br/>
+<font color="%6$s"><b>Red</b></font> wind - 20 mph or more.<br/>
+<font color="%5$s"><b>Blue</b></font> rain chance - 50%% or more.<br/>
+The raindrop appears whenever the chance of rain is above 0%%.</p>
+]]></string>
 </resources>

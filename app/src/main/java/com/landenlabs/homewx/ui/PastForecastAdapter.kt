@@ -8,6 +8,7 @@ package com.landenlabs.homewx.ui
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.landenlabs.homewx.R
 import com.landenlabs.homewx.data.WeatherMetricsPoint
@@ -51,8 +52,13 @@ class PastForecastAdapter(private val onItemClick: (WeatherMetricsPoint) -> Unit
             binding.root.setOnClickListener { onItemClick(point) }
             binding.pastCardTimeText.text = timeFormat.format(Date(point.timestampMillis))
             binding.pastCardIcon.setWeatherIcon(point.iconKey)
-            binding.pastCardTempText.text = point.temperatureF?.roundToInt()?.let { "$it°F" } ?: "--"
-            binding.pastCardWindText.text = point.windSpeedMph?.roundToInt()?.let { "$it mph" } ?: "--"
+            val context = binding.root.context
+            val tempRounded = point.temperatureF?.roundToInt()
+            binding.pastCardTempText.text = tempRounded?.let { "$it°F" } ?: "--"
+            binding.pastCardTempText.setTextColor(ContextCompat.getColor(context, cardTempColorRes(tempRounded)))
+            val windRounded = point.windSpeedMph?.roundToInt()
+            binding.pastCardWindText.text = windRounded?.let { "$it mph" } ?: "--"
+            binding.pastCardWindText.setTextColor(ContextCompat.getColor(context, cardWindColorRes(windRounded)))
 
             val precipIn = point.precipitationIn
             binding.pastCardPrecipText.text = precipIn?.let { "%.2f in".format(it) } ?: "--"

@@ -112,6 +112,19 @@
         app:layout_constraintStart_toStartOf="@id/weatherBackgroundImage"
         app:layout_constraintTop_toTopOf="@id/weatherBackgroundImage" />
 
+    <!-- 24-hour day/night timeline (ui/DayTimelineBar.kt): 10dp down from the top of the
+         weather panel, 80% of its width, centered. Drawn above the scrim, under everything else.
+         Width percent is of the parent (whole screen) - the panel is the left half, so 0.4. -->
+    <com.landenlabs.homewx.ui.DayTimelineBar
+        android:id="@+id/dayTimelineBar"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/day_timeline_bar_height"
+        android:layout_marginTop="@dimen/day_timeline_bar_margin_top"
+        app:layout_constraintEnd_toEndOf="@id/weatherBackgroundImage"
+        app:layout_constraintStart_toStartOf="@id/weatherBackgroundImage"
+        app:layout_constraintTop_toTopOf="@id/weatherBackgroundImage"
+        app:layout_constraintWidth_percent="0.4" />
+
     <!-- icon + big temperature, centered as a packed chain within weatherBackgroundImage -->
     <ImageView
         android:id="@+id/weatherIcon"
@@ -122,7 +135,7 @@
         android:src="@drawable/wx_icon_44d"
         app:layout_constraintBottom_toTopOf="@id/currentTempText"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="@id/weatherBackgroundImage"
+        app:layout_constraintTop_toBottomOf="@id/dayTimelineBar"
         app:layout_constraintVertical_chainStyle="packed" />
 
     <TextView
@@ -180,7 +193,7 @@
         app:layout_constraintBottom_toBottomOf="@id/weatherBackgroundImage"
         app:layout_constraintEnd_toStartOf="@id/middleGuideline"
         app:layout_constraintStart_toEndOf="@id/weatherIcon"
-        app:layout_constraintTop_toTopOf="@id/weatherBackgroundImage">
+        app:layout_constraintTop_toBottomOf="@id/dayTimelineBar">
 
         <TextView style="@style/wx_label" android:text="@string/wx_lbl_condition" />
         <TextView android:id="@+id/conditionValueText" style="@style/wx_value" />

@@ -20,4 +20,7 @@
 
     <!-- Flashing weather-alert icon in the weather panel's top-start corner (phone size). -->
     <dimen name="weather_alert_icon_size">30dp</dimen>
+    <!-- Weather panel's 24-hour day/night bar (DayTimelineBar). -->
+    <dimen name="day_timeline_bar_height">10dp</dimen>
+    <dimen name="day_timeline_bar_margin_top">10dp</dimen>
 </resources>
