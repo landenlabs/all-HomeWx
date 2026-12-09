@@ -19,6 +19,17 @@
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_TOPICS" tools:node="remove" />
 
+    <!-- ProcessMonitor: on Android 11+ these are the packages whose updates it can see. Their
+         updates force-stop HomeWx (Play Services code is loaded via Firebase; WebView via the
+         news/article viewer), so they're logged as the likely cause of a silent kill. -->
+    <queries>
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.android.vending" />
+        <package android:name="com.google.android.webview" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.google.android.trichromelibrary" />
+    </queries>
+
     <application
         android:name=".HomeWxApp"
         android:allowBackup="true"

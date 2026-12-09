@@ -10,12 +10,14 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.pm.PackageInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
+import android.webkit.WebView
 import com.landenlabs.all_log.alog.ALog
 import com.landenlabs.all_log.alog.ALogCrashHandler
 import com.landenlabs.all_log.alog.ALogFileWriter
@@ -34,6 +36,8 @@ import java.util.Locale
  *  - at startup, how the previous process ended. Android has no callback when it kills a
  *    process, so a 1-minute heartbeat file records the last time we were alive and the last
  *    event; on Android 11+ the system's own exit reason (low memory, crash, ANR, ...) is added.
+ *    Packages updated since the last heartbeat are listed too: an update of Play Services or
+ *    WebView force-stops every app that has its code loaded, which looks like a silent kill.
  *
  * File: /sdcard/Android/data/com.landenlabs.all_homewx/files/logs/com.landenlabs.all_homewx.filelog.txt
  * (plus .gz with the previous 10 MB). Pull with:
@@ -49,6 +53,9 @@ object ProcessMonitor {
     private const val HEARTBEAT_INTERVAL_MS = 60 * 1000L
     private const val HEARTBEAT_FILE = "process_heartbeat.txt"
     private const val MAX_EXIT_REASONS = 5
+    private const val MAX_UPDATED_PACKAGES = 10
+    /** An update this soon after the last heartbeat is reported as the likely killer. */
+    private const val UPDATE_KILL_WINDOW_MS = 3 * HEARTBEAT_INTERVAL_MS
 
     private lateinit var app: Application
     private lateinit var handler: Handler
@@ -57,6 +64,13 @@ object ProcessMonitor {
 
     @Volatile
     private var lastEvent = "start"
+
+    /** Most recent [ALog.memoryString] sample, kept in the heartbeat so a kill shows the memory before it. */
+    @Volatile
+    private var lastMemory = ""
+
+    /** Previous run's last heartbeat, for the package-update scan (0 = none). */
+    private var prevBeat = 0L
 
     private val timeFmt = object : ThreadLocal<SimpleDateFormat>() {
         override fun initialValue() = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
@@ -93,6 +107,7 @@ object ProcessMonitor {
 
         handler = Handler(HandlerThread("ProcessMonitor").apply { start() }.looper)
         handler.post(memoryTask)   // baseline sample right away
+        if (prevBeat > 0) handler.post { reportUpdatedPackages(prevBeat) }
         handler.postDelayed(heartbeatTask, HEARTBEAT_INTERVAL_MS)
     }
 
@@ -126,7 +141,9 @@ object ProcessMonitor {
 
     private val memoryTask = object : Runnable {
         override fun run() {
-            log(ALog.memoryString(app))
+            lastMemory = ALog.memoryString(app)
+            log(lastMemory)
+            writeHeartbeat()
             handler.postDelayed(this, MEMORY_INTERVAL_MS)
         }
     }
@@ -149,7 +166,8 @@ object ProcessMonitor {
                 "pid=" + Process.myPid() + "\n" +
                     "start=" + startMillis + "\n" +
                     "beat=" + System.currentTimeMillis() + "\n" +
-                    "event=" + lastEvent.replace('\n', ' ') + "\n"
+                    "event=" + lastEvent.replace('\n', ' ') + "\n" +
+                    "mem=" + lastMemory.replace('\n', ' ') + "\n"
             )
         } catch (ex: Exception) {
             ALog.w.msg(TAG, "heartbeat write failed ", ex)
@@ -167,6 +185,7 @@ object ProcessMonitor {
                 prevStart = values["start"]?.toLongOrNull() ?: 0L
                 val beat = values["beat"]?.toLongOrNull() ?: 0L
                 val event = values["event"] ?: "?"
+                prevBeat = beat
                 val bootMillis = System.currentTimeMillis() - SystemClock.elapsedRealtime()
                 val cause = when {
                     event.startsWith("crash") -> "ended by uncaught exception"
@@ -178,6 +197,7 @@ object ProcessMonitor {
                     " lastAlive=", time(beat), " (", (startMillis - beat) / 1000, "s before this start)",
                     " ranFor=", (beat - prevStart) / 60000, "min lastEvent=[", event, "] -> ", cause
                 )
+                values["mem"]?.takeIf { it.isNotBlank() }?.let { log("PREVIOUS RUN last ", it) }
             } else {
                 log("PREVIOUS RUN none recorded (first run with ProcessMonitor)")
             }
@@ -201,6 +221,46 @@ object ProcessMonitor {
             } catch (ex: Exception) {
                 ALog.w.msg(TAG, "exit reasons failed ", ex)
             }
+        }
+    }
+
+    /**
+     * Packages installed or updated between the previous run's last heartbeat and now. Android
+     * force-stops every process that has an updated package's code loaded (Play Services via
+     * Firebase, WebView), and pre-11 devices give no exit reason, so this is the only trace.
+     * Android 11+ only sees packages declared in the manifest `<queries>` (plus the WebView
+     * provider, looked up directly).
+     */
+    private fun reportUpdatedPackages(beat: Long) {
+        try {
+            val now = System.currentTimeMillis()
+            val packages = HashMap<String, PackageInfo>()
+            @Suppress("DEPRECATION")
+            app.packageManager.getInstalledPackages(0).forEach { packages[it.packageName] = it }
+            WebView.getCurrentWebViewPackage()?.let { packages[it.packageName] = it }
+
+            val updated = packages.values
+                .filter { it.lastUpdateTime > beat - HEARTBEAT_INTERVAL_MS && it.lastUpdateTime <= now }
+                .sortedBy { it.lastUpdateTime }
+            if (updated.isEmpty()) {
+                log("PREVIOUS RUN no packages updated since lastAlive (checked ", packages.size, ")")
+                return
+            }
+            updated.take(MAX_UPDATED_PACKAGES).forEach { info ->
+                val self = if (info.packageName == app.packageName) " (this app)" else ""
+                log(
+                    "PREVIOUS RUN package updated ", info.packageName, self, " version=", info.versionName,
+                    " at=", time(info.lastUpdateTime), " (", (info.lastUpdateTime - beat) / 1000, "s after lastAlive)"
+                )
+            }
+            if (updated.size > MAX_UPDATED_PACKAGES) {
+                log("PREVIOUS RUN ... ", updated.size - MAX_UPDATED_PACKAGES, " more packages updated")
+            }
+            updated.firstOrNull { it.lastUpdateTime - beat <= UPDATE_KILL_WINDOW_MS }?.let {
+                log("PREVIOUS RUN likely killed by update of ", it.packageName, " at ", time(it.lastUpdateTime))
+            }
+        } catch (ex: Exception) {
+            ALog.w.msg(TAG, "updated packages scan failed ", ex)
         }
     }
 
