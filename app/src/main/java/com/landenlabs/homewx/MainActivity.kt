@@ -78,6 +78,7 @@ import com.landenlabs.homewx.weather.DailyExtreme
 import com.landenlabs.homewx.weather.DailyForecastEntry
 import com.landenlabs.homewx.weather.HomeLocation
 import com.landenlabs.homewx.weather.SunCalculator
+import com.landenlabs.homewx.ui.SunMoonDialog
 import com.landenlabs.homewx.weather.WeatherForecast
 import com.landenlabs.homewx.weather.WeatherSourceConfig
 import com.landenlabs.homewx.weather.WeatherSourceId
@@ -206,6 +207,12 @@ class MainActivity : AppCompatActivity() {
             /** The weather icon isn't clickable itself - that would swallow swipes starting on
              *  it - so a tap is matched against its on-screen bounds here instead. */
             override fun onSingleTapUp(e: MotionEvent): Boolean {
+                // The day/night bar is only 10dp tall, so its tap target is padded vertically.
+                val barSlopPx = DAY_TIMELINE_TAP_SLOP_DP * resources.displayMetrics.density
+                if (isOnView(binding.dayTimelineBar, e.rawX, e.rawY, verticalSlopPx = barSlopPx)) {
+                    SunMoonDialog.show(this@MainActivity, HomeLocation.current(this@MainActivity), viewedTimelineDayMillis())
+                    return true
+                }
                 if (!isOnView(binding.weatherIcon, e.rawX, e.rawY)) return false
                 openForecastNarrativePanel()
                 return true
@@ -615,9 +622,7 @@ class MainActivity : AppCompatActivity() {
      *  this is cheap enough for every clock tick. */
     private fun updateDayTimeline() {
         val now = System.currentTimeMillis()
-        // Mid-day of the viewed day, so a DST shift can't push it onto a neighboring day.
-        val dayMillis = viewingPastPoint?.timestampMillis
-            ?: (startOfDay(now) + viewingDayOffset * DAY_MILLIS + DAY_MILLIS / 2)
+        val dayMillis = viewedTimelineDayMillis()
         val home = HomeLocation.current(this)
         binding.dayTimelineBar.bind(
             SunCalculator.sunTimes(home.latitude, home.longitude, dayMillis),
@@ -625,11 +630,17 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun isOnView(view: View, rawX: Float, rawY: Float): Boolean {
+    /** The day the timeline bar (and its Sun & Moon popup) describes: the viewed past point's
+     *  time, else mid-day of the viewed day, so a DST shift can't push it onto a neighboring day. */
+    private fun viewedTimelineDayMillis(): Long = viewingPastPoint?.timestampMillis
+        ?: (startOfDay(System.currentTimeMillis()) + viewingDayOffset * DAY_MILLIS + DAY_MILLIS / 2)
+
+    private fun isOnView(view: View, rawX: Float, rawY: Float, verticalSlopPx: Float = 0f): Boolean {
         if (view.visibility != View.VISIBLE || view.width == 0) return false
         val loc = IntArray(2)
         view.getLocationOnScreen(loc)
-        return rawX >= loc[0] && rawX < loc[0] + view.width && rawY >= loc[1] && rawY < loc[1] + view.height
+        return rawX >= loc[0] && rawX < loc[0] + view.width &&
+            rawY >= loc[1] - verticalSlopPx && rawY < loc[1] + view.height + verticalSlopPx
     }
 
     private fun showNewsArticle(item: NewsItem) {
@@ -1587,6 +1598,8 @@ class MainActivity : AppCompatActivity() {
         /** Phone sensor expand/collapse scroll animation length. */
         private const val SENSOR_SCROLL_MS = 300
         private const val SWIPE_THRESHOLD_PX = 80
+        /** Extra touch height above and below the thin day/night bar for its Sun & Moon popup. */
+        private const val DAY_TIMELINE_TAP_SLOP_DP = 14
         private const val BATTERY_SHOW_BELOW_PERCENT = 50
         private const val BATTERY_RED_BELOW_PERCENT = 25
         private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
