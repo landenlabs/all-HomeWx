@@ -64,7 +64,20 @@ data class DailyForecastEntry(
 
 data class WeatherForecast(
     val hourly: List<HourlyForecastEntry>,
-    val daily: List<DailyForecastEntry>
+    val daily: List<DailyForecastEntry>,
+    /** Prose forecast per day, today first. Only [com.landenlabs.homewx.weather.wxdata.WxDataWeatherProvider]
+     *  fills this (from `WxDailyForecast.narrative`) - Open-Meteo has no text forecast, so it
+     *  stays empty there, which is also what keeps the weather icon's tap-to-read inert. */
+    val dailyNarratives: List<DailyNarrative> = emptyList(),
+    /** When this forecast was built, i.e. fetched - shown as the narrative report's "updated" time. */
+    val fetchedAtMillis: Long = System.currentTimeMillis()
+)
+
+/** One day's forecast narrative, e.g. "Partly cloudy. Highs in the low 40s and lows in the upper 20s." */
+data class DailyNarrative(
+    /** Any instant within the forecast's local calendar day - match with [isSameDay]. */
+    val dateMillis: Long,
+    val text: String
 )
 
 /** Average of daily highs/lows across a multi-day historical window (e.g. same week last year). */

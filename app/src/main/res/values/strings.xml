@@ -377,9 +377,14 @@ No location, camera, microphone, contacts, photos or storage permission is used.
     <string name="alert_icon_description">Weather alert active, tap for details</string>
     <string name="alert_panel_title">%1$d weather alert</string>
     <string name="alert_panel_title_plural">%1$d weather alerts</string>
-    <string name="alert_panel_source">Source: %1$s · updated %2$s</string>
+    <string name="report_panel_source">Source: %1$s · updated %2$s</string>
     <string name="alert_panel_none">No active alerts</string>
-    <string name="alert_back_description">Back to weather</string>
+    <string name="report_back_description">Back to weather</string>
+    <string name="narrative_panel_title">Daily forecast</string>
+    <!-- Only the wxdata provider supplies narratives (see WeatherForecast.dailyNarratives). -->
+    <string name="narrative_panel_source_name" translatable="false">WxData</string>
+    <string name="narrative_today">Today</string>
+    <string name="narrative_tomorrow">Tomorrow</string>
     <string name="alert_lbl_severity">Severity</string>
     <string name="alert_lbl_issued">Issued</string>
     <string name="alert_lbl_effective">Effective</string>

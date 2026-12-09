@@ -6,9 +6,11 @@
 package com.landenlabs.homewx.weather.wxdata
 
 import android.content.Context
+import com.landenlabs.all_log.alog.ALog
 import com.landenlabs.homewx.settings.CredentialStore
 import com.landenlabs.homewx.weather.CurrentConditions
 import com.landenlabs.homewx.weather.DailyForecastEntry
+import com.landenlabs.homewx.weather.DailyNarrative
 import com.landenlabs.homewx.weather.GeoLocation
 import com.landenlabs.homewx.weather.HistoricalTempAverage
 import com.landenlabs.homewx.weather.HourlyForecastEntry
@@ -18,6 +20,8 @@ import com.landenlabs.homewx.weather.WeatherProviderException
 import com.wsi.wxdata.WxAlmanacDailyFetcher
 import com.wsi.wxdata.WxCurrentConditions
 import com.wsi.wxdata.WxCurrentFetcher
+import com.wsi.wxdata.WxDailyFetcher
+import com.wsi.wxdata.WxDailyForecast
 import com.wsi.wxdata.WxData
 import com.wsi.wxdata.WxDataConfig
 import com.wsi.wxdata.WxDataInitializationException
@@ -71,9 +75,19 @@ class WxDataWeatherProvider : WeatherProvider {
      * [WxHourlyForecast.toDailyEntries]). Fixed at [DAILY_DERIVATION_DAYS], not [forecastDays] -
      * that's the range this derivation is built for, independent of the app's (Open-Meteo-
      * oriented) forecast-length setting.
+     *
+     * The one thing taken from the daily forecast API is its prose [WxDailyForecast.narrative],
+     * shown when the weather icon is tapped. That fetch starts first so it runs alongside the
+     * hourly and almanac ones, and it's optional: a failure just leaves the narratives empty
+     * rather than failing the whole forecast.
      */
     override fun getForecast(location: GeoLocation, forecastDays: Int): WeatherForecast {
         val wxLocation = location.toWxLocation()
+        // No setTime(): the fetcher defaults to its 10-day endpoint (11 days, today first).
+        val dailyFuture = WxDailyFetcher().apply {
+            setLocation(wxLocation)
+            setUnit(WxUnit.Imperial)
+        }.getFetchFuture()
         val hourlyFetcher = WxHourlyFetcher().apply {
             setLocation(wxLocation)
             setUnit(WxUnit.Imperial)
@@ -81,7 +95,17 @@ class WxDataWeatherProvider : WeatherProvider {
         }
         val hourly = await(hourlyFetcher.getFetchFuture())
         val normals = fetchAlmanacNormals(wxLocation, DAILY_DERIVATION_DAYS)
-        return WeatherForecast(hourly = hourly.toHourlyEntries(), daily = hourly.toDailyEntries(normals))
+        val narratives = try {
+            await(dailyFuture).toDailyNarratives()
+        } catch (e: WeatherProviderException) {
+            ALog.w.msg(TAG, "daily narrative fetch failed ", e)
+            emptyList()
+        }
+        return WeatherForecast(
+            hourly = hourly.toHourlyEntries(),
+            daily = hourly.toDailyEntries(normals),
+            dailyNarratives = narratives
+        )
     }
 
     /** Climate-normal high/low for each of the next [days] calendar days, keyed by month*100+day
@@ -138,6 +162,7 @@ class WxDataWeatherProvider : WeatherProvider {
         }
 
     companion object {
+        private const val TAG = "WxDataWeather"
         private const val FETCH_TIMEOUT_SECONDS = 20L
         private const val DAILY_DERIVATION_DAYS = 7
 
@@ -229,6 +254,15 @@ private fun WxCurrentConditions.toCurrentConditions(): CurrentConditions = Curre
     iconKey = iconKeyFor(iconCode ?: 44, dayOrNight),
     observedAtMillis = (validTimeUtc ?: (System.currentTimeMillis() / 1000L)) * 1000L
 )
+
+/** One entry per day that has both a valid time and non-blank narrative text. */
+private fun WxDailyForecast.toDailyNarratives(): List<DailyNarrative> {
+    val times = validTimeUtc.orEmpty()
+    return narrative.orEmpty().mapIndexedNotNull { i, text ->
+        val timeUtc = times.getOrNull(i) ?: return@mapIndexedNotNull null
+        text?.trim()?.takeIf { it.isNotEmpty() }?.let { DailyNarrative(dateMillis = timeUtc * 1000L, text = it) }
+    }
+}
 
 private fun WxHourlyForecast.toHourlyEntries(): List<HourlyForecastEntry> =
     validTimeUtc.orEmpty().indices.mapNotNull { i ->

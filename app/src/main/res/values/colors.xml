@@ -35,7 +35,7 @@
     <color name="alert_moderate">#FF9500</color>
     <color name="alert_minor">#FFD60A</color>
     <color name="alert_unknown">#9AA7B4</color>
-    <color name="alert_panel_bg">#EE101826</color>
+    <color name="report_panel_bg">#EE101826</color>
 
     <!-- Google Nest tab (wxdata flavor): solid colors for the hourly table bars, translucent
          "_band" versions for the strip chart's run-state bands behind the temperature lines. -->

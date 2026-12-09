@@ -240,7 +240,7 @@
         app:layout_constraintStart_toStartOf="@id/weatherBackgroundImage" />
 
     <!-- Weather alert: flashing icon in the panel's top-start corner, only visible while an alert is
-         active for home (MainActivity.bindAlerts). Tapping it shows alertPanel over the weather panel. -->
+         active for home (MainActivity.bindAlerts). Tapping it shows reportPanel over the weather panel. -->
     <ImageView
         android:id="@+id/alertIcon"
         android:layout_width="@dimen/weather_alert_icon_size"
@@ -257,8 +257,8 @@
         tools:visibility="visible" />
 
     <include
-        android:id="@+id/alertPanel"
-        layout="@layout/panel_alerts"
+        android:id="@+id/reportPanel"
+        layout="@layout/panel_report"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:visibility="gone"

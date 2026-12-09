@@ -15,13 +15,11 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.ColorRes
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.landenlabs.homewx.R
 import com.landenlabs.homewx.alerts.AlertSeverity
 import com.landenlabs.homewx.alerts.WeatherAlert
 import com.landenlabs.homewx.databinding.ItemWeatherAlertBinding
-import com.landenlabs.homewx.databinding.PanelAlertsBinding
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -37,20 +35,22 @@ fun AlertSeverity.colorRes(): Int = when (this) {
 
 /**
  * The flashing alert icon in the weather panel's top-start corner plus the alert list it opens
- * over the weather panel. Both views live in activity_main.xml (every layout variant); this class
- * only drives them. The icon is tinted by the most severe active alert and pulses slowly
- * ([FLASH_HALF_PERIOD_MS] fade out, same back in) for as long as it is visible.
+ * in the shared [ReportPanel] over the weather panel. The icon is tinted by the most severe
+ * active alert and pulses slowly ([FLASH_HALF_PERIOD_MS] fade out, same back in) for as long as
+ * it is visible. Closing the report is left to [ReportPanel]'s owner (MainActivity), which also
+ * runs its auto-close timer.
  */
 class AlertPanel(
     private val icon: ImageView,
-    private val panel: PanelAlertsBinding,
-    onIconClick: () -> Unit,
-    onBack: () -> Unit
+    private val report: ReportPanel,
+    onIconClick: () -> Unit
 ) {
     private val context: Context get() = icon.context
     private val adapter = AlertAdapter()
     private val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
     private var alerts: List<WeatherAlert> = emptyList()
+    private var title: CharSequence = ""
+    private var source: CharSequence = ""
 
     private val flash = ObjectAnimator.ofFloat(icon, View.ALPHA, 1f, FLASH_MIN_ALPHA).apply {
         duration = FLASH_HALF_PERIOD_MS
@@ -58,13 +58,11 @@ class AlertPanel(
         repeatCount = ValueAnimator.INFINITE
     }
 
-    val isOpen: Boolean get() = panel.root.visibility == View.VISIBLE
+    /** True only while the report is showing alerts, not some other report. */
+    val isOpen: Boolean get() = report.isShowing(ReportPanel.Content.ALERTS)
 
     init {
         icon.setOnClickListener { onIconClick() }
-        panel.alertBackButton.setOnClickListener { onBack() }
-        panel.alertRecyclerView.layoutManager = LinearLayoutManager(context)
-        panel.alertRecyclerView.adapter = adapter
     }
 
     /** Shows/hides the icon for [alerts] (already filtered to active, most severe first) and
@@ -83,26 +81,22 @@ class AlertPanel(
             if (!flash.isStarted) flash.start()
         }
         val res = context.resources
-        panel.alertPanelTitle.text = when (alerts.size) {
+        title = when (alerts.size) {
             0 -> res.getString(R.string.alert_panel_none)
             1 -> res.getString(R.string.alert_panel_title, 1)
             else -> res.getString(R.string.alert_panel_title_plural, alerts.size)
         }
-        panel.alertPanelSource.text = res.getString(
-            R.string.alert_panel_source,
+        source = res.getString(
+            R.string.report_panel_source,
             sourceLabel ?: "--",
             updatedAtMillis?.let { timeFormat.format(Date(it)) } ?: "--"
         )
+        if (isOpen) report.setHeader(title, source)
         if (changed) adapter.submit(alerts)
     }
 
     fun open() {
-        panel.root.visibility = View.VISIBLE
-        panel.alertRecyclerView.scrollToPosition(0)
-    }
-
-    fun close() {
-        panel.root.visibility = View.GONE
+        report.show(ReportPanel.Content.ALERTS, title, source, adapter)
     }
 
     /** Stops the pulse while the activity is in the background; [resume] restarts it if needed. */

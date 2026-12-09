@@ -58,9 +58,11 @@ import com.landenlabs.homewx.settings.IdleSubPanelKeys
 import com.landenlabs.homewx.settings.SettingsActivity
 import com.landenlabs.homewx.state.AppState
 import com.landenlabs.homewx.ui.AlertPanel
+import com.landenlabs.homewx.ui.ForecastNarrativeAdapter
 import com.landenlabs.homewx.ui.ArticlePanel
 import com.landenlabs.homewx.ui.ForecastPanel
 import com.landenlabs.homewx.ui.ForecastRange
+import com.landenlabs.homewx.ui.ReportPanel
 import com.landenlabs.homewx.ui.NewsPanel
 import com.landenlabs.homewx.ui.RadarPanel
 import com.landenlabs.homewx.ui.NestPanel
@@ -105,11 +107,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var radarPanel: RadarPanel
     private lateinit var riverGraphsPanel: RiverGraphsPanel
     private lateinit var nestPanel: NestPanel
-    /** Flashing alert icon + the alert list it opens over the weather panel. */
+    /** The scrolling report over the weather panel - alert details or forecast narratives. */
+    private lateinit var reportPanel: ReportPanel
+    /** Flashing alert icon + the alert list it opens in [reportPanel]. */
     private lateinit var alertPanel: AlertPanel
-    /** Running while the alert list is open; closes it after [ALERT_PANEL_TIMEOUT_MS] with no
+    /** Rows for [reportPanel] when the weather icon is tapped (wxdata only). */
+    private val narrativeAdapter = ForecastNarrativeAdapter()
+    /** Running while [reportPanel] is open; closes it after [REPORT_PANEL_TIMEOUT_MS] with no
      *  interaction (restarted from [onUserInteraction]), so a wall tablet doesn't stay stuck on it. */
-    private var alertPanelCloseJob: Job? = null
+    private var reportPanelCloseJob: Job? = null
     private val sensorHistoryStore by lazy { SensorHistoryStore(applicationContext) }
     private val weatherMetricsHistoryStore by lazy { WeatherMetricsHistoryStore(applicationContext) }
     private val dailySnapshotStore by lazy { DailySnapshotStore(applicationContext) }
@@ -121,6 +127,7 @@ class MainActivity : AppCompatActivity() {
 
     private val weatherDateTimeFormat = SimpleDateFormat("dd MMM, EEE hh:mm a", Locale.getDefault())
     private val hourOnlyFormat = SimpleDateFormat("h a", Locale.getDefault())
+    private val hourMinuteFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
     private val historicalDayFormat = SimpleDateFormat("dd MMM, EEE", Locale.getDefault())
 
     private var latestForecast: WeatherForecast? = null
@@ -193,6 +200,14 @@ class MainActivity : AppCompatActivity() {
     private val weatherGestureDetector by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
+
+            /** The weather icon isn't clickable itself - that would swallow swipes starting on
+             *  it - so a tap is matched against its on-screen bounds here instead. */
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (!isOnView(binding.weatherIcon, e.rawX, e.rawY)) return false
+                openForecastNarrativePanel()
+                return true
+            }
 
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
                 val startX = e1?.x ?: return false
@@ -320,7 +335,8 @@ class MainActivity : AppCompatActivity() {
         radarPanel = RadarPanel(binding.infoPanelContainer, lifecycleScope, lifecycle)
         riverGraphsPanel = RiverGraphsPanel(binding.infoPanelContainer)
         nestPanel = NestPanel(binding.infoPanelContainer)
-        alertPanel = AlertPanel(binding.alertIcon, binding.alertPanel, onIconClick = ::openAlertPanel, onBack = ::closeAlertPanel)
+        reportPanel = ReportPanel(binding.reportPanel, onBack = ::closeReportPanel)
+        alertPanel = AlertPanel(binding.alertIcon, reportPanel, onIconClick = ::openAlertPanel)
 
         binding.infoPanelTabBar.newsTabButton.setOnClickListener { selectTab(InfoPanelView.NEWS) }
         binding.infoPanelTabBar.forecastTabButton.setOnClickListener { selectTab(InfoPanelView.FORECAST) }
@@ -448,8 +464,8 @@ class MainActivity : AppCompatActivity() {
         if (forecastPreviewRevertJob != null) {
             scheduleForecastPreviewRevert()
         }
-        if (alertPanelCloseJob != null) {
-            scheduleAlertPanelClose()
+        if (reportPanelCloseJob != null) {
+            scheduleReportPanelClose()
         }
         // A fixed idle panel has no cycle to pause, but taps still restart the countdown that
         // returns to it. Not while rain pins the radar - that hold manages its own panel.
@@ -535,29 +551,65 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         val active = state.weatherAlerts.filter { it.isActive(now) }
         alertPanel.bind(active, state.alertsUpdatedAtMillis, state.alertsSource)
-        if (active.isEmpty() && alertPanel.isOpen) closeAlertPanel()
+        if (active.isEmpty() && alertPanel.isOpen) closeReportPanel()
     }
 
     private fun openAlertPanel() {
         alertPanel.open()
+        onReportPanelOpened()
+    }
+
+    /** Weather-icon tap: the daily forecast narratives, scrolled to the day the weather panel is
+     *  showing. Only wxdata supplies narratives, so with Open-Meteo (empty list) this does
+     *  nothing - as it does for past days and Past cards, which have no forecast text. */
+    private fun openForecastNarrativePanel() {
+        if (viewingPastPoint != null || viewingDayOffset < 0) return
+        val forecast = latestForecast ?: return
+        val narratives = forecast.dailyNarratives
+        if (narratives.isEmpty()) return
+        val viewedDayMillis = startOfDay(System.currentTimeMillis()) + viewingDayOffset * DAY_MILLIS
+        val selected = narratives.indexOfFirst { isSameDay(it.dateMillis, viewedDayMillis) }
+        narrativeAdapter.submit(narratives, selected)
+        reportPanel.show(
+            ReportPanel.Content.FORECAST_NARRATIVE,
+            title = getString(R.string.narrative_panel_title),
+            source = getString(
+                R.string.report_panel_source,
+                getString(R.string.narrative_panel_source_name),
+                hourMinuteFormat.format(Date(forecast.fetchedAtMillis))
+            ),
+            adapter = narrativeAdapter,
+            scrollToPosition = selected
+        )
+        onReportPanelOpened()
+    }
+
+    private fun onReportPanelOpened() {
         // Phone: weatherBlock may be partly scrolled off the top by the expanded sensor list.
         binding.weatherScroll?.smoothScrollTo(0, 0)
-        scheduleAlertPanelClose()
+        scheduleReportPanelClose()
     }
 
-    private fun closeAlertPanel() {
-        alertPanelCloseJob?.cancel()
-        alertPanelCloseJob = null
-        alertPanel.close()
+    private fun closeReportPanel() {
+        reportPanelCloseJob?.cancel()
+        reportPanelCloseJob = null
+        reportPanel.close()
     }
 
-    private fun scheduleAlertPanelClose() {
-        alertPanelCloseJob?.cancel()
-        alertPanelCloseJob = lifecycleScope.launch {
-            delay(ALERT_PANEL_TIMEOUT_MS)
-            alertPanelCloseJob = null
-            alertPanel.close()
+    private fun scheduleReportPanelClose() {
+        reportPanelCloseJob?.cancel()
+        reportPanelCloseJob = lifecycleScope.launch {
+            delay(REPORT_PANEL_TIMEOUT_MS)
+            reportPanelCloseJob = null
+            reportPanel.close()
         }
+    }
+
+    private fun isOnView(view: View, rawX: Float, rawY: Float): Boolean {
+        if (view.visibility != View.VISIBLE || view.width == 0) return false
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX < loc[0] + view.width && rawY >= loc[1] && rawY < loc[1] + view.height
     }
 
     private fun showNewsArticle(item: NewsItem) {
@@ -1516,7 +1568,7 @@ class MainActivity : AppCompatActivity() {
         private const val STALE_WEATHER_THRESHOLD_MS = 60 * 60 * 1000L
         private const val WAKE_OVERRIDE_DURATION_MS = 5 * 60 * 1000L
         private const val FORECAST_PREVIEW_TIMEOUT_MS = 10 * 60 * 1000L
-        private const val ALERT_PANEL_TIMEOUT_MS = 3 * 60 * 1000L
+        private const val REPORT_PANEL_TIMEOUT_MS = 3 * 60 * 1000L
         private const val RAIN_HOLD_PCT = 50
         private const val RAIN_HOLD_IDLE_MS = 60 * 1000L
         private const val AUTO_CYCLE_INTERVAL_MS = 5 * 60 * 1000L
