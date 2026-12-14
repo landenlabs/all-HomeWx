@@ -236,7 +236,7 @@
         tools:src="@drawable/wx_source_wxdata" />
 
     <!-- App launcher icon, mirroring the weather source badge in the opposite (bottom-start)
-         corner of the weather panel image. Decorative only. -->
+         corner of the weather panel image. Tapping it opens AboutDialog (matched in MainActivity.weatherGestureDetector). -->
     <ImageView
         android:id="@+id/appIconBadge"
         android:layout_width="28dp"

@@ -79,6 +79,7 @@ import com.landenlabs.homewx.weather.DailyForecastEntry
 import com.landenlabs.homewx.weather.HomeLocation
 import com.landenlabs.homewx.weather.SunCalculator
 import com.landenlabs.homewx.ui.SunMoonDialog
+import com.landenlabs.homewx.ui.AboutDialog
 import com.landenlabs.homewx.weather.WeatherForecast
 import com.landenlabs.homewx.weather.WeatherSourceConfig
 import com.landenlabs.homewx.weather.WeatherSourceId
@@ -211,6 +212,16 @@ class MainActivity : AppCompatActivity() {
                 val barSlopPx = DAY_TIMELINE_TAP_SLOP_DP * resources.displayMetrics.density
                 if (isOnView(binding.dayTimelineBar, e.rawX, e.rawY, verticalSlopPx = barSlopPx)) {
                     SunMoonDialog.show(this@MainActivity, HomeLocation.current(this@MainActivity), viewedTimelineDayMillis())
+                    return true
+                }
+                // Corner badges are small (28dp), so pad their tap targets on all sides.
+                val badgeSlopPx = BADGE_TAP_SLOP_DP * resources.displayMetrics.density
+                if (isOnView(binding.appIconBadge, e.rawX, e.rawY, badgeSlopPx, badgeSlopPx)) {
+                    AboutDialog.show(this@MainActivity)
+                    return true
+                }
+                if (isOnView(binding.weatherSourceBadge, e.rawX, e.rawY, badgeSlopPx, badgeSlopPx)) {
+                    showWeatherSourceTooltip()
                     return true
                 }
                 if (!isOnView(binding.weatherIcon, e.rawX, e.rawY)) return false
@@ -635,11 +646,42 @@ class MainActivity : AppCompatActivity() {
     private fun viewedTimelineDayMillis(): Long = viewingPastPoint?.timestampMillis
         ?: (startOfDay(System.currentTimeMillis()) + viewingDayOffset * DAY_MILLIS + DAY_MILLIS / 2)
 
-    private fun isOnView(view: View, rawX: Float, rawY: Float, verticalSlopPx: Float = 0f): Boolean {
+    /** Tooltip-style bubble above the weather source badge naming the active source;
+     *  dismisses itself after [SOURCE_TOOLTIP_MS] or on a tap outside it. */
+    private fun showWeatherSourceTooltip() {
+        val name = when (WeatherSourceConfig.getActiveSource(this)) {
+            WeatherSourceId.OPEN_METEO -> getString(R.string.weather_source_tooltip_open_meteo)
+            WeatherSourceId.WXDATA -> getString(R.string.weather_source_tooltip_wxdata)
+        }
+        val density = resources.displayMetrics.density
+        val padH = (12 * density).toInt()
+        val padV = (6 * density).toInt()
+        val label = TextView(this).apply {
+            text = name
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+            setPadding(padH, padV, padH, padV)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xE6202124.toInt())
+                cornerRadius = 8 * density
+                setStroke((1 * density).toInt(), 0x80FFFFFF.toInt())
+            }
+        }
+        label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val popup = android.widget.PopupWindow(label, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
+            isOutsideTouchable = true
+        }
+        val anchor = binding.weatherSourceBadge
+        // Right-aligned with the badge, just above it.
+        popup.showAsDropDown(anchor, anchor.width - label.measuredWidth, -(anchor.height + label.measuredHeight + padV))
+        label.postDelayed({ if (popup.isShowing) popup.dismiss() }, SOURCE_TOOLTIP_MS)
+    }
+
+    private fun isOnView(view: View, rawX: Float, rawY: Float, verticalSlopPx: Float = 0f, horizontalSlopPx: Float = 0f): Boolean {
         if (view.visibility != View.VISIBLE || view.width == 0) return false
         val loc = IntArray(2)
         view.getLocationOnScreen(loc)
-        return rawX >= loc[0] && rawX < loc[0] + view.width &&
+        return rawX >= loc[0] - horizontalSlopPx && rawX < loc[0] + view.width + horizontalSlopPx &&
             rawY >= loc[1] - verticalSlopPx && rawY < loc[1] + view.height + verticalSlopPx
     }
 
@@ -1600,6 +1642,8 @@ class MainActivity : AppCompatActivity() {
         private const val SWIPE_THRESHOLD_PX = 80
         /** Extra touch height above and below the thin day/night bar for its Sun & Moon popup. */
         private const val DAY_TIMELINE_TAP_SLOP_DP = 14
+        private const val BADGE_TAP_SLOP_DP = 10
+        private const val SOURCE_TOOLTIP_MS = 3_000L
         private const val BATTERY_SHOW_BELOW_PERCENT = 50
         private const val BATTERY_RED_BELOW_PERCENT = 25
         private const val DAY_MILLIS = 24 * 60 * 60 * 1000L

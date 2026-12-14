@@ -119,7 +119,7 @@ private val ICON_CODE_DRAWABLES: HashMap<Int, Int> = hashMapOf(
     40 to R.drawable.wxa_tstorm,  // Heavy Rain
     41 to R.drawable.wxa_snow,    // Scattered Snow Showers (Day) -> Snow Showers
     42 to R.drawable.wxa_snow,    // Heavy Snow
-    43 to R.drawable.wxa_snow,    // Blizzard -> Heavy Snow
+    43 to R.drawable.wxa_blizzard,// Blizzard -> Heavy Snow
     44 to R.drawable.wx_icon_44d, // Not Available
     45 to R.drawable.wxa_rain,    // Scattered Showers (Night) -> Showers
     46 to R.drawable.wxa_rain,    // Scattered Snow Showers (Night) -> Snow Showers
