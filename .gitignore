@@ -2,6 +2,12 @@
 .gradle/
 build/
 
+# Kotlin Gradle Plugin cache (compiler daemon sessions, error logs)
+.kotlin/
+
+# macOS Finder metadata
+.DS_Store
+
 # Local configuration file (sdk path, etc)
 local.properties
 
