@@ -668,13 +668,18 @@ class ForecastGraphsPanel(container: ViewGroup) {
         }
     }
 
-    /** "max / min" in the temperature chart's title row, each colored to match its triangle marker
-     *  (see [ExtremaMarkerRenderer]): max yellow, min purple. */
+    /** "min / current / max" in the temperature chart's title row. min and max are the extremes
+     *  of the whole graph, each colored to match its triangle marker (see [ExtremaMarkerRenderer]):
+     *  min purple, max yellow. current is the live current-conditions temperature, colored green
+     *  like the chart's "now" marker line; "--°" when no current reading is loaded. */
     private fun setTempRangeText(max: Double, min: Double) {
+        val current = AppState.uiState.value.currentWeather?.temperatureF
         binding.forecastTempMaxValueText.text = SpannableStringBuilder().apply {
-            append(tempValueFormatter(max), ForegroundColorSpan(ContextCompat.getColor(context, R.color.accent_warm)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            append(" / ")
             append(tempValueFormatter(min), ForegroundColorSpan(ContextCompat.getColor(context, R.color.accent_purple)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append(" / ")
+            append(current?.let(tempValueFormatter) ?: "--°", ForegroundColorSpan(ContextCompat.getColor(context, R.color.accent_day_marker)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append(" / ")
+            append(tempValueFormatter(max), ForegroundColorSpan(ContextCompat.getColor(context, R.color.accent_warm)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
