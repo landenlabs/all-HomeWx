@@ -1,8 +1,8 @@
 <table border="0">
   <tr>
     <td>
-      <!-- VERSION -->v6.12.11<br>
-      <!-- DATE -->14-Dec-2026<br>
+      <!-- VERSION -->v6.12.12<br>
+      <!-- DATE -->16-Dec-2026<br>
       Android (Kotlin)<br>
       <a href="https://github.com/landenlabs/all-HomeWx">Repo</a>
     </td>
