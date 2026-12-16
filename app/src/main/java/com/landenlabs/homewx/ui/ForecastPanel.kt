@@ -135,8 +135,8 @@ class ForecastPanel(
         }
         binding.forecastDailyPeriodGroup.setOnCheckedChangeListener { _, checkedId ->
             dailyPeriod = when (checkedId) {
-                binding.forecastDailyPeriodNow.id -> DailyGraphPeriod.NOW
                 binding.forecastDailyPeriodPlus3Day.id -> DailyGraphPeriod.PLUS_3_DAY
+                binding.forecastDailyPeriodPlus5Day.id -> DailyGraphPeriod.PLUS_5_DAY
                 else -> DailyGraphPeriod.ALL
             }
             refresh()

@@ -23,8 +23,9 @@ enum class HourlyGraphPeriod(val windowHours: Int?) { ALL(null), H24(12), H48(24
 /** Which slice of [ForecastRange.DAILY]'s data the graph view's strip charts plot - selected via
  *  the radio buttons above them. ALL matches the daily cards view (every forecast day); NOW
  *  centers on today, blending 2 recorded past days with today's live conditions and the next 2
- *  forecast days; PLUS_3_DAY narrows to today plus the next 3 forecast days. */
-enum class DailyGraphPeriod { ALL, NOW, PLUS_3_DAY }
+ *  forecast days; PLUS_3_DAY / PLUS_5_DAY narrow to 3 / 5 days starting today. NOW has no radio
+ *  button any more - [ForecastPanel] still uses it internally to build the live "today" row. */
+enum class DailyGraphPeriod { ALL, NOW, PLUS_3_DAY, PLUS_5_DAY }
 
 /** Which slice of [ForecastRange.PAST]'s recorded history the graph view's strip charts plot -
  *  selected via the radio buttons above them. [days] trims to the trailing N calendar days; ALL

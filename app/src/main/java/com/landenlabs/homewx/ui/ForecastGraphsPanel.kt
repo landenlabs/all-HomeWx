@@ -76,13 +76,13 @@ fun includesPreviousDay(nowMillis: Long): Boolean =
 private const val PREVIOUS_DAY_GRACE_HOURS = 6
 
 /** Narrows/rebuilds the full daily forecast down to the slice [period] asks for - ALL is a
- *  no-op (matches the daily cards view), PLUS_3_DAY keeps just today plus the next 3 forecast
- *  days, and NOW replaces [days]' own notion of "today" (a forecast value, and under some
+ *  no-op (matches the daily cards view), PLUS_3_DAY / PLUS_5_DAY keep 3 / 5 days starting today
+ *  (the first being yesterday's recorded day during the early-morning grace window), and NOW replaces [days]' own notion of "today" (a forecast value, and under some
  *  weather sources an incomplete one - see [AppState]'s [com.landenlabs.homewx.model.UiState.dailyExtremes])
  *  with a live entry built from today's actual running high/low/wind extremes (falling back to
  *  the current instantaneous reading where no extreme has been recorded yet) plus today's
  *  forecast precipitation chance (no live equivalent exists), followed by the next 2 forecast
- *  days - 3 days total. Both NOW and PLUS_3_DAY start at today, never earlier;
+ *  days - 3 days total. NOW starts at today, never earlier;
  *  [recentDailySnapshots] is currently unused by either. [ForecastGraphsPanel] also pins their
  *  x-axis to the start of today.
  *  Shared by [com.landenlabs.homewx.ui.ForecastPanel] (cards) and [ForecastGraphsPanel] (graph) so
@@ -93,7 +93,8 @@ fun buildDailyEntriesForPeriod(
     recentDailySnapshots: List<DailySnapshot>
 ): List<DailyForecastEntry> = when (period) {
     DailyGraphPeriod.ALL -> days
-    DailyGraphPeriod.PLUS_3_DAY -> {
+    DailyGraphPeriod.PLUS_3_DAY, DailyGraphPeriod.PLUS_5_DAY -> {
+        val dayCount = if (period == DailyGraphPeriod.PLUS_5_DAY) 5 else 3
         val nowMillis = System.currentTimeMillis()
         val todayStart = startOfDay(nowMillis)
         val future = days.filter { it.dateMillis >= todayStart }
@@ -108,8 +109,8 @@ fun buildDailyEntriesForPeriod(
                     conditionText = it.conditionText ?: "", iconKey = it.iconKey ?: ""
                 )
             }
-            listOfNotNull(prevEntry) + future.take(if (prevEntry != null) 2 else 3)
-        } else future.take(3)
+            listOfNotNull(prevEntry) + future.take(if (prevEntry != null) dayCount - 1 else dayCount)
+        } else future.take(dayCount)
     }
     DailyGraphPeriod.NOW -> {
         val nowMillis = System.currentTimeMillis()
@@ -327,11 +328,12 @@ class ForecastGraphsPanel(container: ViewGroup) {
                     binding.forecastWindWatermarkText, binding.forecastWindTitleText,
                     hours.mapNotNull { h -> h.windSpeedMph?.let { h.timeMillis to it } },
                     R.string.forecast_no_wind_data, R.string.forecast_no_wind,
-                    valueFormatter = windValueFormatter
+                    valueFormatter = windValueFormatter, currentValue = currentConditions?.windSpeedMph
                 )
                 // Pressure rides along as a 2nd line on the left axis, pushing the percentage to the
                 // right axis - so the percent thresholds move with it.
                 val pressureOverlay = hours.mapNotNull { h -> h.pressureInHg?.let { h.timeMillis to it } }.takeIf { it.size >= 2 }.orEmpty()
+                val hourlyPrecip = hours.mapNotNull { h -> h.precipitationChancePct?.let { h.timeMillis to it.toDouble() } }
                 if (pressureOverlay.isNotEmpty()) {
                     binding.forecastPrecipWatermarkText.setText(R.string.forecast_graph_precipitation_chance_pressure_watermark)
                     LineChartSetup.setThresholdLines(binding.forecastPrecipChartView, context, emptyList())
@@ -342,9 +344,10 @@ class ForecastGraphsPanel(container: ViewGroup) {
                 renderMetric(
                     binding.forecastPrecipSection, binding.forecastPrecipChartFrame, binding.forecastPrecipChartView, binding.forecastPrecipEmptyText, binding.forecastPrecipMaxValueText,
                     binding.forecastPrecipWatermarkText, binding.forecastPrecipTitleText,
-                    hours.mapNotNull { h -> h.precipitationChancePct?.let { h.timeMillis to it.toDouble() } },
+                    hourlyPrecip,
                     R.string.forecast_no_precipitation_data, R.string.forecast_no_precipitation,
                     R.color.accent_cool, filled = true, valueFormatter = pctValueFormatter,
+                    currentValue = valueNearNow(hourlyPrecip, HOUR_MILLIS / 2),
                     fixedAxisRange = LineChartSetup.PERCENT_AXIS_RANGE, leftOverlayPoints = pressureOverlay
                 )
             }
@@ -357,12 +360,12 @@ class ForecastGraphsPanel(container: ViewGroup) {
                 // detector's per-entry timestamp lands on midnight of that same calendar day.
                 val dayBoundaries = LineChartSetup.dayBoundaryXValues(days.map { it.dateMillis - DAY_MILLIS / 2 })
                 val dayLabels = dayOfWeekLabels(days)
-                // NOW and +3day always start at the beginning of the current day (midnight), not
+                // NOW, +3day and +5day always start at the beginning of the current day (midnight), not
                 // at the first data point (noon of today), so today's chart starts flush left.
                 val pinToStartOfToday = dailyPeriod != DailyGraphPeriod.ALL
                 val nowMillis = System.currentTimeMillis()
-                // +3day also starts a day earlier during the first hours after midnight.
-                val showPrevDay = dailyPeriod == DailyGraphPeriod.PLUS_3_DAY && includesPreviousDay(nowMillis) &&
+                // +3day/+5day also start a day earlier during the first hours after midnight.
+                val showPrevDay = (dailyPeriod == DailyGraphPeriod.PLUS_3_DAY || dailyPeriod == DailyGraphPeriod.PLUS_5_DAY) && includesPreviousDay(nowMillis) &&
                     days.firstOrNull()?.let { it.dateMillis < startOfDay(nowMillis) } == true
                 val axisStartMillis = startOfDay(nowMillis) - if (showPrevDay) DAY_MILLIS else 0L
                 // Entries sit at noon, so each day spans half a day either side of its entry.
@@ -416,7 +419,7 @@ class ForecastGraphsPanel(container: ViewGroup) {
                     binding.forecastWindWatermarkText, binding.forecastWindTitleText,
                     windSeries,
                     R.string.forecast_no_wind_data, R.string.forecast_no_wind,
-                    spline = spline, valueFormatter = windValueFormatter
+                    spline = spline, valueFormatter = windValueFormatter, currentValue = currentConditions?.windSpeedMph
                 )
                 renderMetric(
                     binding.forecastPrecipSection, binding.forecastPrecipChartFrame, binding.forecastPrecipChartView, binding.forecastPrecipEmptyText, binding.forecastPrecipMaxValueText,
@@ -424,6 +427,7 @@ class ForecastGraphsPanel(container: ViewGroup) {
                     precipSeries,
                     R.string.forecast_no_precipitation_data, R.string.forecast_no_precipitation,
                     R.color.accent_cool, filled = true, spline = spline, valueFormatter = pctValueFormatter,
+                    currentValue = valueNearNow(precipSeries, DAY_MILLIS / 2),
                     fixedAxisRange = LineChartSetup.PERCENT_AXIS_RANGE, leftOverlayPoints = pressureOverlay
                 )
             }
@@ -449,7 +453,7 @@ class ForecastGraphsPanel(container: ViewGroup) {
                     binding.forecastWindWatermarkText, binding.forecastWindTitleText,
                     windPoints,
                     R.string.forecast_no_wind_data, R.string.forecast_no_wind_recorded,
-                    valueFormatter = windValueFormatter, spline = useSpline(windPoints)
+                    valueFormatter = windValueFormatter, currentValue = currentConditions?.windSpeedMph, spline = useSpline(windPoints)
                 )
                 val precipPoints = displayedPastPoints.mapNotNull { p -> p.precipitationIn?.let { p.timestampMillis to it } }
                 renderMetric(
@@ -457,7 +461,7 @@ class ForecastGraphsPanel(container: ViewGroup) {
                     binding.forecastPrecipWatermarkText, binding.forecastPrecipTitleText,
                     precipPoints,
                     R.string.forecast_no_precipitation_data, R.string.forecast_no_precipitation_recorded,
-                    R.color.accent_cool, filled = true, valueFormatter = precipInValueFormatter, spline = useSpline(precipPoints)
+                    R.color.accent_cool, filled = true, valueFormatter = precipInValueFormatter, currentValue = currentConditions?.precipitationIn, spline = useSpline(precipPoints)
                 )
                 val pressurePoints = displayedPastPoints.mapNotNull { p -> p.pressureInHg?.let { p.timestampMillis to it } }
                 renderMetric(
@@ -465,7 +469,7 @@ class ForecastGraphsPanel(container: ViewGroup) {
                     binding.forecastPressureWatermarkText, binding.forecastPressureTitleText,
                     pressurePoints,
                     R.string.forecast_no_pressure_data, allZeroMessageRes = null,
-                    valueFormatter = pressureValueFormatter, spline = useSpline(pressurePoints)
+                    valueFormatter = pressureValueFormatter, currentValue = currentConditions?.pressureInHg, spline = useSpline(pressurePoints)
                 )
             }
             // Rain has its own panel ([RainChartPanel]) and never reaches the strip charts.
@@ -577,9 +581,10 @@ class ForecastGraphsPanel(container: ViewGroup) {
             binding.forecastWindWatermarkText, binding.forecastWindTitleText,
             series({ it.windSpeedMph }, { it.windSpeedMph }),
             R.string.forecast_no_wind_data, R.string.forecast_no_wind,
-            valueFormatter = windValueFormatter, dashedFromMillis = nowMillis
+            valueFormatter = windValueFormatter, currentValue = currentConditions?.windSpeedMph, dashedFromMillis = nowMillis
         )
         val pressureOverlay = series({ it.pressureInHg }, { it.pressureInHg }).takeIf { it.size >= 2 }.orEmpty()
+        val centeredPrecip = series({ it.precipChancePct?.toDouble() }, { it.precipitationChancePct?.toDouble() })
         if (pressureOverlay.isNotEmpty()) {
             binding.forecastPrecipWatermarkText.setText(R.string.forecast_graph_precipitation_chance_pressure_watermark)
             LineChartSetup.setThresholdLines(binding.forecastPrecipChartView, context, emptyList())
@@ -590,9 +595,10 @@ class ForecastGraphsPanel(container: ViewGroup) {
         renderMetric(
             binding.forecastPrecipSection, binding.forecastPrecipChartFrame, binding.forecastPrecipChartView, binding.forecastPrecipEmptyText, binding.forecastPrecipMaxValueText,
             binding.forecastPrecipWatermarkText, binding.forecastPrecipTitleText,
-            series({ it.precipChancePct?.toDouble() }, { it.precipitationChancePct?.toDouble() }),
+            centeredPrecip,
             R.string.forecast_no_precipitation_data, R.string.forecast_no_precipitation,
             R.color.accent_cool, filled = true, valueFormatter = pctValueFormatter,
+            currentValue = valueNearNow(centeredPrecip, HOUR_MILLIS / 2),
             fixedAxisRange = LineChartSetup.PERCENT_AXIS_RANGE, leftOverlayPoints = pressureOverlay,
             dashedFromMillis = nowMillis
         )
@@ -728,7 +734,8 @@ class ForecastGraphsPanel(container: ViewGroup) {
         valueFormatter: (Double) -> String = { it.roundToInt().toString() },
         fixedAxisRange: Pair<Float, Float>? = null,
         leftOverlayPoints: List<Pair<Long, Double>> = emptyList(),
-        dashedFromMillis: Long? = null
+        dashedFromMillis: Long? = null,
+        currentValue: Double? = null
     ) {
         val noData = points.size < 2
         val allZero = !noData && allZeroMessageRes != null && points.all { it.second == 0.0 }
@@ -751,9 +758,31 @@ class ForecastGraphsPanel(container: ViewGroup) {
             } else {
                 LineChartSetup.render(chart, context, points, colorRes, filled, spline, fixedAxisRange, dashedFromMillis)
             }
-            maxValueText.text = valueFormatter(points.maxOf { it.second })
+            setCurrentMaxText(maxValueText, currentValue, points.maxOf { it.second }, valueFormatter, colorRes)
         }
     }
+
+    /** "current / max" in a metric chart's title row: current in green (the chart's "now" marker
+     *  color), max in the graph's own line color [maxColorRes]. "--" when there's no current value. */
+    private fun setCurrentMaxText(
+        view: TextView, current: Double?, max: Double, valueFormatter: (Double) -> String, maxColorRes: Int
+    ) {
+        view.text = SpannableStringBuilder().apply {
+            append(current?.let(valueFormatter) ?: "--", ForegroundColorSpan(ContextCompat.getColor(context, R.color.accent_day_marker)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append(" / ")
+            append(valueFormatter(max), ForegroundColorSpan(ContextCompat.getColor(context, maxColorRes)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /** Value of the plotted point closest to now, or null when none lies within [toleranceMillis] -
+     *  the "current" for series with no live reading (precipitation chance). */
+    private fun valueNearNow(points: List<Pair<Long, Double>>, toleranceMillis: Long): Double? {
+        val now = System.currentTimeMillis()
+        return points.minByOrNull { kotlin.math.abs(it.first - now) }
+            ?.takeIf { kotlin.math.abs(it.first - now) <= toleranceMillis }?.second
+    }
+
+    private val currentConditions get() = AppState.uiState.value.currentWeather
 
     /** Shrinks [section]/[chartFrame] to just their empty-state text's height (giving up their
      *  share of the panel's vertical space to the other sections) when [collapsed], or restores
