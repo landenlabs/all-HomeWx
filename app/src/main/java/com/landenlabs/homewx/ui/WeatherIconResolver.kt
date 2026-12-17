@@ -85,21 +85,21 @@ private val ICON_CODE_DRAWABLES: HashMap<Int, Int> = hashMapOf(
     6 to R.drawable.wxa_snow,     // Rain/Sleet -> Freezing Rain
     7 to R.drawable.wxa_snow,     // Wintry Mix -> Snow
     8 to R.drawable.wxa_snow,     // Freezing Drizzle
-    9  to R.drawable.wxa_rain,    // Drizzle
+    9  to R.drawable.wxa_drizzle, // Drizzle
     10 to R.drawable.wxa_rain,    // Freezing Rain
     11 to R.drawable.wxa_rain,    // Showers
-    12 to R.drawable.wxa_rain,    // Rain
+    12 to R.drawable.wxa_rain3,   // Rain
     13 to R.drawable.wxa_snow,    // Flurries
     14 to R.drawable.wxa_snow,    // Snow Showers
     15 to R.drawable.wxa_snow,    // Blowing/Drifting Snow -> Snow
     16 to R.drawable.wxa_snow,    // Snow
     17 to R.drawable.wxa_snow,    // Hail -> Thunderstorms
     18 to R.drawable.wxa_snow,    // Sleet -> Freezing Rain
-    19 to R.drawable.wxa_snow,    // Blowing Dust/Sandstorm -> Foggy
+    19 to R.drawable.wxa_windy,   // Blowing Dust/Sandstorm -> Foggy
     20 to R.drawable.wx_icon_20d, // Foggy
     21 to R.drawable.wx_icon_20d, // Haze -> Foggy
     22 to R.drawable.wx_icon_20d, // Smoke -> Foggy
-    23 to R.drawable.wxa_windy, // Breezy
+    23 to R.drawable.wxa_windy,   // Breezy
     24 to R.drawable.wxa_windy,   // Windy
     25 to R.drawable.wx_icon_16d, // Frigid/Ice Crystals -> Snow
     26 to R.drawable.wxa_cloudy,  // Cloudy
@@ -115,14 +115,14 @@ private val ICON_CODE_DRAWABLES: HashMap<Int, Int> = hashMapOf(
     36 to R.drawable.wxa_sunny,   // Hot -> Sunny
     37 to R.drawable.wxa_tstorm,  // Isolated Thunderstorms -> Thunderstorms
     38 to R.drawable.wxa_tstorm,  // Scattered Thunderstorms -> Thunderstorms
-    39 to R.drawable.wxa_tstorm,  // Scattered Showers (Day) -> Showers
-    40 to R.drawable.wxa_tstorm,  // Heavy Rain
+    39 to R.drawable.wxa_rain,    // Scattered Showers (Day) -> Showers
+    40 to R.drawable.wxa_rain_wind,  // Heavy Rain
     41 to R.drawable.wxa_snow,    // Scattered Snow Showers (Day) -> Snow Showers
     42 to R.drawable.wxa_snow,    // Heavy Snow
     43 to R.drawable.wxa_blizzard,// Blizzard -> Heavy Snow
     44 to R.drawable.wx_icon_44d, // Not Available
     45 to R.drawable.wxa_rain,    // Scattered Showers (Night) -> Showers
-    46 to R.drawable.wxa_rain,    // Scattered Snow Showers (Night) -> Snow Showers
+    46 to R.drawable.wxa_rain3,   // Scattered Snow Showers (Night) -> Snow Showers
     47 to R.drawable.wxa_tstorm   // Scattered Thunderstorms (Night) -> Thunderstorms
 )
 
