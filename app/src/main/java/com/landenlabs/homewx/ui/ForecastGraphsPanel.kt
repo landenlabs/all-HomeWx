@@ -301,7 +301,10 @@ class ForecastGraphsPanel(container: ViewGroup) {
 
         when (range) {
             ForecastRange.HOURLY -> hourlyPeriod.windowHours?.let { windowHours ->
-                renderCenteredHourly(forecast.hourly, pastPoints, windowHours * HOUR_MILLIS)
+                renderCenteredHourly(
+                    forecast.hourly, pastPoints, windowHours * HOUR_MILLIS,
+                    shownHours = filterHoursForPeriod(forecast.hourly, hourlyPeriod)
+                )
             } ?: run {
                 // ALL spans many days, where a single "Mon"/"Tue" label per day (centered on that
                 // day's noon) is what matters.
@@ -543,8 +546,15 @@ class ForecastGraphsPanel(container: ViewGroup) {
      *  of forecast (dashed). The past half plots the fine-grained recorded history (as the Past
      *  range and night mode do), with any hour that has no recorded sample for a metric
      *  gap-filled from [hourly] (a backfilled or source-provided past hour). Precipitation chance
-     *  isn't an observation, so its past half is the forecast chance recorded with each sample. */
-    private fun renderCenteredHourly(hourly: List<HourlyForecastEntry>, recorded: List<WeatherMetricsPoint>, windowMillis: Long) {
+     *  isn't an observation, so its past half is the forecast chance recorded with each sample.
+     *  [shownHours] are the hourly entries the cards/table show for this period - the temperature
+     *  title's min/max comes from them, so all three presentations state the same low and high. */
+    private fun renderCenteredHourly(
+        hourly: List<HourlyForecastEntry>,
+        recorded: List<WeatherMetricsPoint>,
+        windowMillis: Long,
+        shownHours: List<HourlyForecastEntry>
+    ) {
         val nowMillis = System.currentTimeMillis()
         val startMillis = nowMillis - windowMillis
         val endMillis = nowMillis + windowMillis
@@ -575,7 +585,10 @@ class ForecastGraphsPanel(container: ViewGroup) {
             LineChartSetup.addCurrentTimeMarker(chart, context, nowMillis / 1000f)
         }
 
-        renderSingleLineTemp(series({ it.temperatureF }, { it.temperatureF }), dashedFromMillis = nowMillis)
+        renderSingleLineTemp(
+            series({ it.temperatureF }, { it.temperatureF }), dashedFromMillis = nowMillis,
+            rangeValues = shownHours.mapNotNull { it.temperatureF }
+        )
         renderMetric(
             binding.forecastWindSection, binding.forecastWindChartFrame, binding.forecastWindChartView, binding.forecastWindEmptyText, binding.forecastWindMaxValueText,
             binding.forecastWindWatermarkText, binding.forecastWindTitleText,
@@ -655,7 +668,14 @@ class ForecastGraphsPanel(container: ViewGroup) {
         }
     }
 
-    private fun renderSingleLineTemp(points: List<Pair<Long, Double>>, spline: Boolean = false, dashedFromMillis: Long? = null) {
+    /** [rangeValues] are the temperatures the title's min/max is taken from, when that isn't simply
+     *  the plotted [points] (see [renderCenteredHourly]); empty falls back to [points]. */
+    private fun renderSingleLineTemp(
+        points: List<Pair<Long, Double>>,
+        spline: Boolean = false,
+        dashedFromMillis: Long? = null,
+        rangeValues: List<Double> = emptyList()
+    ) {
         val collapse = points.size < 2
         setSectionCollapsed(
             binding.forecastTempSection, binding.forecastTempChartFrame, binding.forecastTempEmptyText,
@@ -670,13 +690,15 @@ class ForecastGraphsPanel(container: ViewGroup) {
             binding.forecastTempChartView.visibility = View.VISIBLE
             binding.forecastTempEmptyText.visibility = View.GONE
             LineChartSetup.render(binding.forecastTempChartView, context, points, spline = spline, dashedFromMillis = dashedFromMillis)
-            setTempRangeText(points.maxOf { it.second }, points.minOf { it.second })
+            val values = rangeValues.ifEmpty { points.map { it.second } }
+            setTempRangeText(values.max(), values.min())
         }
     }
 
     /** "min / current / max" in the temperature chart's title row. min and max are the extremes
-     *  of the whole graph, each colored to match its triangle marker (see [ExtremaMarkerRenderer]):
-     *  min purple, max yellow. current is the live current-conditions temperature, colored green
+     *  of the whole graph (of the hourly values for Hourly 24hr/48hr, so the raw-sample line and its
+     *  triangles can go slightly past them), each colored to match its triangle marker (see
+     *  [ExtremaMarkerRenderer]): min purple, max yellow. current is the live current-conditions temperature, colored green
      *  like the chart's "now" marker line; "--°" when no current reading is loaded. */
     private fun setTempRangeText(max: Double, min: Double) {
         val current = AppState.uiState.value.currentWeather?.temperatureF
