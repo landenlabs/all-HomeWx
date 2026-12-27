@@ -732,6 +732,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.dailySplineSwitch.isChecked = AppSettings.isDailyWeatherSplineEnabled(this)
         binding.telemetrySwitch.isChecked = AppSettings.isTelemetryEnabled(this)
         binding.darkMapSwitch.isChecked = AppSettings.isDarkMapTheme(this)
+        binding.moonPhasesSwitch.isChecked = AppSettings.isMoonPhasesEnabled(this)
         bindAccountStatus()
         bindBackgroundFolderStatus()
         val idlePanel = AppSettings.getIdlePanel(this)
@@ -883,6 +884,7 @@ class SettingsActivity : AppCompatActivity() {
         AppSettings.setDailyWeatherSplineEnabled(this, binding.dailySplineSwitch.isChecked)
         Telemetry.setEnabled(this, binding.telemetrySwitch.isChecked)
         AppSettings.setDarkMapTheme(this, binding.darkMapSwitch.isChecked)
+        AppSettings.setMoonPhasesEnabled(this, binding.moonPhasesSwitch.isChecked)
         AppSettings.setWeatherNotificationEnabled(this, binding.weatherNotificationSwitch.isChecked)
         WeatherNotification.refresh(this)
 

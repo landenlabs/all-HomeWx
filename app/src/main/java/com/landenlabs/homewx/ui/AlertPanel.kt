@@ -9,14 +9,17 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.PorterDuff
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import androidx.recyclerview.widget.RecyclerView
 import com.landenlabs.homewx.R
+import com.landenlabs.homewx.alerts.AlertCategory
 import com.landenlabs.homewx.alerts.AlertSeverity
 import com.landenlabs.homewx.alerts.WeatherAlert
 import com.landenlabs.homewx.databinding.ItemWeatherAlertBinding
@@ -33,15 +36,30 @@ fun AlertSeverity.colorRes(): Int = when (this) {
     AlertSeverity.UNKNOWN -> R.color.alert_unknown
 }
 
+@DrawableRes
+fun AlertCategory.iconRes(): Int = when (this) {
+    AlertCategory.AIR_QUALITY -> R.drawable.ic_weather_alert_air_quality
+    AlertCategory.RAIN_FLOOD -> R.drawable.ic_weather_alert_rain_flood
+    AlertCategory.TEMPERATURE -> R.drawable.ic_weather_alert_temperature
+    AlertCategory.THUNDERSTORM -> R.drawable.ic_weather_alert_thunderstorm
+    AlertCategory.TROPICAL -> R.drawable.ic_weather_alert_tropical
+    AlertCategory.VISIBILITY -> R.drawable.ic_weather_alert_visibility
+    AlertCategory.WIND -> R.drawable.ic_weather_alert_wind
+    AlertCategory.WINTER -> R.drawable.ic_weather_alert_winter
+    AlertCategory.OTHER -> R.drawable.ic_weather_alert
+}
+
 /**
  * The flashing alert icon in the weather panel's top-start corner plus the alert list it opens
- * in the shared [ReportPanel] over the weather panel. The icon is tinted by the most severe
- * active alert and pulses slowly ([FLASH_HALF_PERIOD_MS] fade out, same back in) for as long as
- * it is visible. Closing the report is left to [ReportPanel]'s owner (MainActivity), which also
+ * in the shared [ReportPanel] over the weather panel. The icon shows the category of the
+ * most severe active alert, is tinted by its severity, and pulses slowly ([FLASH_HALF_PERIOD_MS] fade out, same back in) for as long as
+ * it is visible. [startLabel] under it says when that same alert begins, if it hasn't yet; it
+ * doesn't pulse, so it stays readable. Closing the report is left to [ReportPanel]'s owner (MainActivity), which also
  * runs its auto-close timer.
  */
 class AlertPanel(
     private val icon: ImageView,
+    private val startLabel: TextView,
     private val report: ReportPanel,
     onIconClick: () -> Unit
 ) {
@@ -62,7 +80,10 @@ class AlertPanel(
     val isOpen: Boolean get() = report.isShowing(ReportPanel.Content.ALERTS)
 
     init {
+        // Multiply, not the default SRC_IN, which would paint the icons' black symbols the tint color too.
+        icon.imageTintMode = PorterDuff.Mode.MULTIPLY
         icon.setOnClickListener { onIconClick() }
+        startLabel.setOnClickListener { onIconClick() }
     }
 
     /** Shows/hides the icon for [alerts] (already filtered to active, most severe first) and
@@ -76,11 +97,16 @@ class AlertPanel(
             icon.alpha = 1f
         } else {
             val color = context.getColor(alerts.first().severity.colorRes())
+            icon.setImageResource(alerts.first().category.iconRes())
             icon.imageTintList = ColorStateList.valueOf(color)
             icon.visibility = View.VISIBLE
             if (!flash.isStarted) flash.start()
         }
         val res = context.resources
+        // Re-evaluated on every call, not just when the alerts change: it depends on the clock.
+        val startText = alerts.firstOrNull()?.upcomingStartLabel(System.currentTimeMillis())
+        startLabel.text = startText
+        startLabel.visibility = if (startText != null) View.VISIBLE else View.GONE
         title = when (alerts.size) {
             0 -> res.getString(R.string.alert_panel_none)
             1 -> res.getString(R.string.alert_panel_title, 1)

@@ -64,6 +64,7 @@ class NwsAlertProvider : AlertProvider {
                 val p = features.optJSONObject(i)?.optJSONObject("properties") ?: continue
                 if (!p.optString("status").equals("Actual", ignoreCase = true)) continue
                 if (p.optString("messageType").equals("Cancel", ignoreCase = true)) continue
+                val vtec = parseVtec(p)
                 val alert = WeatherAlert(
                     id = p.optStringOrNull("id") ?: features.optJSONObject(i)?.optStringOrNull("id") ?: "nws-$i",
                     event = p.optStringOrNull("event") ?: "Weather Alert",
@@ -80,12 +81,25 @@ class NwsAlertProvider : AlertProvider {
                     onsetMillis = parseTime(p.optStringOrNull("onset")),
                     expiresMillis = parseTime(p.optStringOrNull("expires")),
                     endsMillis = parseTime(p.optStringOrNull("ends")),
-                    source = "NWS"
+                    source = "NWS",
+                    phenomena = vtec?.first,
+                    significance = vtec?.second
                 )
                 if (alert.isActive(nowMillis)) alerts.add(alert)
             }
             return alerts
         }
+
+        /** Phenomenon and significance from the alert's VTEC string, e.g. WS and W from
+         *  "/O.NEW.KBOX.WS.W.0012.261118T0000Z-261119T0000Z/". Some products carry no VTEC. */
+        private fun parseVtec(properties: JSONObject): Pair<String, String>? {
+            val vtec = properties.optJSONObject("parameters")?.optJSONArray("VTEC") ?: return null
+            return (0 until vtec.length()).firstNotNullOfOrNull { i ->
+                VTEC_CODES.find(vtec.optString(i))?.let { it.groupValues[1] to it.groupValues[2] }
+            }
+        }
+
+        private val VTEC_CODES = Regex("""/[A-Z]\.[A-Z]{3}\.[A-Z0-9]{4}\.([A-Z]{2})\.([A-Z])\.""")
 
         private fun parseTime(text: String?): Long? =
             text?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }

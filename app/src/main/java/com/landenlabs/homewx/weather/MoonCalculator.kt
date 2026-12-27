@@ -20,19 +20,32 @@ import kotlin.math.tan
  *  the moon stayed up ([alwaysUp]) or down the whole day. */
 data class MoonTimes(val riseMillis: Long?, val setMillis: Long?, val alwaysUp: Boolean = false)
 
+/** The eight named phases; [label] is the display name. */
+enum class MoonPhase(val label: String) {
+    NEW("New Moon"),
+    WAXING_CRESCENT("Waxing Crescent"),
+    FIRST_QUARTER("First Quarter"),
+    WAXING_GIBBOUS("Waxing Gibbous"),
+    FULL("Full Moon"),
+    WANING_GIBBOUS("Waning Gibbous"),
+    LAST_QUARTER("Last Quarter"),
+    WANING_CRESCENT("Waning Crescent")
+}
+
 /** [fraction] lit, 0..1. [phase]: 0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter. */
 data class MoonIllumination(val fraction: Double, val phase: Double) {
     val ageDays: Double get() = phase * SYNODIC_MONTH_DAYS
-    val phaseName: String get() = when {
-        phase < 0.02 || phase >= 0.98 -> "New Moon"
-        phase < 0.23 -> "Waxing Crescent"
-        phase < 0.27 -> "First Quarter"
-        phase < 0.48 -> "Waxing Gibbous"
-        phase < 0.52 -> "Full Moon"
-        phase < 0.73 -> "Waning Gibbous"
-        phase < 0.77 -> "Last Quarter"
-        else -> "Waning Crescent"
+    val moonPhase: MoonPhase get() = when {
+        phase < 0.02 || phase >= 0.98 -> MoonPhase.NEW
+        phase < 0.23 -> MoonPhase.WAXING_CRESCENT
+        phase < 0.27 -> MoonPhase.FIRST_QUARTER
+        phase < 0.48 -> MoonPhase.WAXING_GIBBOUS
+        phase < 0.52 -> MoonPhase.FULL
+        phase < 0.73 -> MoonPhase.WANING_GIBBOUS
+        phase < 0.77 -> MoonPhase.LAST_QUARTER
+        else -> MoonPhase.WANING_CRESCENT
     }
+    val phaseName: String get() = moonPhase.label
 
     companion object {
         const val SYNODIC_MONTH_DAYS = 29.530588853

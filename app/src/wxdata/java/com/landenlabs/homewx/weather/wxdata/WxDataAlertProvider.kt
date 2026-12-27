@@ -100,7 +100,9 @@ class WxDataAlertProvider : AlertProvider {
             onsetMillis = onsetTimeLocal.millisOrNull(),
             expiresMillis = expireTimeLocal.millisOrNull() ?: expireTimeUTC?.let { it * 1000 },
             endsMillis = endTimeLocal.millisOrNull() ?: endTimeUTC?.let { it * 1000 },
-            source = sourceLabel
+            source = sourceLabel,
+            phenomena = phenomena,
+            significance = significance
         )
     }
 

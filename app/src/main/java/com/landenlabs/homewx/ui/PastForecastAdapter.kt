@@ -51,7 +51,7 @@ class PastForecastAdapter(private val onItemClick: (WeatherMetricsPoint) -> Unit
         fun bind(point: WeatherMetricsPoint, onItemClick: (WeatherMetricsPoint) -> Unit) {
             binding.root.setOnClickListener { onItemClick(point) }
             binding.pastCardTimeText.text = timeFormat.format(Date(point.timestampMillis))
-            binding.pastCardIcon.setWeatherIcon(point.iconKey)
+            binding.pastCardIcon.setWeatherIcon(point.iconKey, point.timestampMillis)
             val context = binding.root.context
             val tempRounded = point.temperatureF?.roundToInt()
             binding.pastCardTempText.text = tempRounded?.let { "$it°F" } ?: "--"

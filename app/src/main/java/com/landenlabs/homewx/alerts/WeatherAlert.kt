@@ -6,6 +6,10 @@
 package com.landenlabs.homewx.alerts
 
 import com.landenlabs.homewx.weather.GeoLocation
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** CAP severity, most to least severe - the order the alert list and the icon tint use. */
 enum class AlertSeverity {
@@ -38,10 +42,34 @@ data class WeatherAlert(
     val expiresMillis: Long?,
     val endsMillis: Long?,
     /** Short source label shown in the panel ("NWS", "WxData"). */
-    val source: String
+    val source: String,
+    /** Phenomenon code, e.g. "WS" (winter storm). Null when the source sent none. */
+    val phenomena: String? = null,
+    /** "W" warning, "A" watch, "Y" advisory, "S" statement, ... */
+    val significance: String? = null
 ) {
+    val category: AlertCategory get() = AlertCategory.of(phenomena, significance, event)
+
     /** When the hazard itself is over - [endsMillis] if given, else when this message [expiresMillis]. */
     val untilMillis: Long? get() = endsMillis ?: expiresMillis
+
+    /** When the hazard begins. Onset first: CAP "effective" is when the message itself took effect,
+     *  usually the issue time, even for a storm that is still two days away. */
+    val startMillis: Long? get() = onsetMillis ?: effectiveMillis
+
+    /** Short label for an alert that hasn't begun yet: the time ("7:00 PM") if it begins later
+     *  today, else the day of the week ("Tue"). Null once it has begun, or if the start is unknown. */
+    fun upcomingStartLabel(
+        nowMillis: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault()
+    ): String? {
+        val start = startMillis?.takeIf { it > nowMillis } ?: return null
+        val startTime = Instant.ofEpochMilli(start).atZone(zone)
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val pattern = if (startTime.toLocalDate() == today) "h:mm a" else "EEE"
+        return startTime.format(DateTimeFormatter.ofPattern(pattern, locale))
+    }
 
     fun isActive(nowMillis: Long): Boolean = untilMillis?.let { it > nowMillis } ?: true
 }

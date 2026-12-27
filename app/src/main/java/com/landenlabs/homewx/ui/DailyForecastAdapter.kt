@@ -72,7 +72,7 @@ class DailyForecastAdapter(private val onItemClick: (DailyForecastEntry) -> Unit
                     if (isCurrentDay(entry.dateMillis)) R.color.accent_day_marker else R.color.accent_cool
                 )
             )
-            binding.forecastCardIcon.setWeatherIcon(entry.iconKey)
+            binding.forecastCardIcon.setWeatherIcon(entry.iconKey, entry.dateMillis)
 
             val highRounded = entry.highF?.roundToInt()
             binding.forecastCardHighText.text = highRounded?.let { "$it°F" } ?: "--"

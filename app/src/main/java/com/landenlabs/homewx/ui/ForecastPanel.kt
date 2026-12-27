@@ -283,6 +283,12 @@ class ForecastPanel(
         (0 until tabs.tabCount).firstOrNull { tabs.getTabAt(it)?.tag == wanted }?.let { tabs.getTabAt(it)?.select() }
     }
 
+    /** Rebinds every card and row after a setting that changes the weather icons - the adapters'
+     *  submit() skips unchanged data, so they wouldn't pick it up on their own. */
+    fun redrawIcons() {
+        listOf(pastAdapter, hourlyAdapter, dailyAdapter, tableAdapter).forEach { it.notifyDataSetChanged() }
+    }
+
     /** Called when this panel is made visible - see [ForecastGraphsPanel.resetView]. */
     fun resetGraphView() {
         graphsPanel.resetView()

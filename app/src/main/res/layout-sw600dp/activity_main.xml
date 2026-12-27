@@ -266,6 +266,26 @@
         app:layout_constraintTop_toTopOf="@id/weatherBackgroundImage"
         tools:visibility="visible" />
 
+    <!-- When that alert begins: day of week, or the time if later today. Gone once it has begun.
+         Centered under the icon while narrower than it, otherwise grows to the right. -->
+    <TextView
+        android:id="@+id/alertStartText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:maxLines="1"
+        android:minWidth="@dimen/weather_alert_icon_size"
+        android:shadowColor="#000000"
+        android:shadowRadius="4"
+        android:textColor="@color/text_primary"
+        android:textSize="@dimen/weather_alert_start_text_size"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="@id/alertIcon"
+        app:layout_constraintTop_toBottomOf="@id/alertIcon"
+        tools:text="Tue"
+        tools:visibility="visible" />
+
     <include
         android:id="@+id/reportPanel"
         layout="@layout/panel_report"

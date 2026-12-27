@@ -181,6 +181,8 @@ class MainActivity : AppCompatActivity() {
     private var autoCycleResumeJob: Job? = null
     /** The idle panel setting last applied, so [onResume] can re-apply it after Settings changed it. */
     private var lastIdleConfig = ""
+    /** The moon phases setting the icons were last drawn with, so [onResume] can redraw them after Settings changed it. */
+    private var lastMoonPhases = true
 
     private val userBackgrounds by lazy { UserBackgroundImages(this) }
     /** What the weather background currently shows: a built-in drawable id (Int) or a user image (Uri). */
@@ -348,6 +350,7 @@ class MainActivity : AppCompatActivity() {
         newsPanel = NewsPanel(binding.infoPanelContainer, lifecycleScope, onArticleClick = ::showNewsArticle)
         sensorChartPanel = SensorChartPanel(binding.infoPanelContainer)
         articlePanel = ArticlePanel(binding.infoPanelContainer, onBack = ::closeArticle)
+        lastMoonPhases = AppSettings.isMoonPhasesEnabled(this)
         forecastPanel = ForecastPanel(
             binding.infoPanelContainer,
             lifecycleScope,
@@ -359,7 +362,7 @@ class MainActivity : AppCompatActivity() {
         riverGraphsPanel = RiverGraphsPanel(binding.infoPanelContainer)
         nestPanel = NestPanel(binding.infoPanelContainer)
         reportPanel = ReportPanel(binding.reportPanel, onBack = ::closeReportPanel)
-        alertPanel = AlertPanel(binding.alertIcon, reportPanel, onIconClick = ::openAlertPanel)
+        alertPanel = AlertPanel(binding.alertIcon, binding.alertStartText, reportPanel, onIconClick = ::openAlertPanel)
 
         binding.infoPanelTabBar.newsTabButton.setOnClickListener { selectTab(InfoPanelView.NEWS) }
         binding.infoPanelTabBar.forecastTabButton.setOnClickListener { selectTab(InfoPanelView.FORECAST) }
@@ -437,6 +440,12 @@ class MainActivity : AppCompatActivity() {
         updateNestTabVisibility()
         updateWeatherSourceBadge()
         reloadUserBackgrounds()
+        val moonPhases = AppSettings.isMoonPhasesEnabled(this)
+        if (moonPhases != lastMoonPhases) {
+            lastMoonPhases = moonPhases
+            viewingPastPoint?.let { bindPastPoint(it) } ?: loadViewedDay()
+            forecastPanel.redrawIcons()
+        }
         if (idleConfig() != lastIdleConfig) {
             lastIdleConfig = idleConfig()
             applyIdlePanel()
@@ -953,7 +962,7 @@ class MainActivity : AppCompatActivity() {
         // data that's technically present but empty, when what's actually true is "unavailable."
         binding.weatherDetailsGrid.visibility = if (liveConditions != null) View.VISIBLE else View.GONE
         if (liveConditions != null) {
-            binding.weatherIcon.setWeatherIcon(liveConditions.iconKey)
+            binding.weatherIcon.setWeatherIcon(liveConditions.iconKey, liveConditions.observedAtMillis)
             setWeatherBackground(liveConditions.iconKey, liveConditions.windSpeedMph)
             binding.conditionValueText.text = liveConditions.conditionText
             binding.humidityValueText.text = liveConditions.humidityPct?.roundToInt()?.let { "$it%" } ?: "--"
@@ -963,7 +972,7 @@ class MainActivity : AppCompatActivity() {
             setPrecipitation(liveConditions.precipitationIn, System.currentTimeMillis())
             binding.pressureValueText.text = formatPressure(liveConditions.pressureInHg, state.pressureTrend6hInHg)
         } else {
-            binding.weatherIcon.setWeatherIcon(WX_NONE)
+            binding.weatherIcon.setWeatherIcon(WX_NONE, System.currentTimeMillis())
         }
 
         val extremes = state.dailyExtremes
@@ -1028,7 +1037,7 @@ class MainActivity : AppCompatActivity() {
         // [bindLiveWeather] hides this grid when there's no live reading - undo that here since
         // a snapshot always has at least placeholder values worth showing.
         binding.weatherDetailsGrid.visibility = View.VISIBLE
-        binding.weatherIcon.setWeatherIcon(snapshot.iconKey)
+        binding.weatherIcon.setWeatherIcon(snapshot.iconKey, snapshot.dayStartMillis)
         setWeatherBackground(snapshot.iconKey ?: WX_NONE, snapshot.windSpeedMph)
         binding.currentTempText.text = snapshot.tempF?.roundToInt()?.let { "$it°F" } ?: "--"
         binding.tempTrendText.text = ""
@@ -1051,7 +1060,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindForecastWeather(entry: DailyForecastEntry) {
         // See [bindSnapshotWeather] - same undo of [bindLiveWeather]'s no-data grid hiding.
         binding.weatherDetailsGrid.visibility = View.VISIBLE
-        binding.weatherIcon.setWeatherIcon(entry.iconKey)
+        binding.weatherIcon.setWeatherIcon(entry.iconKey, entry.dateMillis)
         setWeatherBackground(entry.iconKey, windSpeedMph = null)
         binding.currentTempText.text = entry.highF?.roundToInt()?.let { "$it°F" } ?: "--"
         binding.tempTrendText.text = entry.lowF?.roundToInt()?.let { "Low $it°F" } ?: ""
@@ -1082,7 +1091,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindPastPoint(point: WeatherMetricsPoint) {
         // See [bindSnapshotWeather] - same undo of [bindLiveWeather]'s no-data grid hiding.
         binding.weatherDetailsGrid.visibility = View.VISIBLE
-        binding.weatherIcon.setWeatherIcon(point.iconKey)
+        binding.weatherIcon.setWeatherIcon(point.iconKey, point.timestampMillis)
         setWeatherBackground(point.iconKey ?: WX_NONE, point.windSpeedMph)
         binding.currentTempText.text = point.temperatureF?.roundToInt()?.let { "$it°F" } ?: "--"
         binding.tempTrendText.text = ""

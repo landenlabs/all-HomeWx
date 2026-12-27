@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Weather-alert badge, tropical category: black hurricane symbol on a white tile. AlertPanel
+     multiplies the white by the alert's severity color (alert_* colors); black stays black. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="0.8"
+        android:pathData="M5.5,1.2h13a4.3,4.3 0,0 1,4.3 4.3v13a4.3,4.3 0,0 1,-4.3 4.3h-13a4.3,4.3 0,0 1,-4.3 -4.3v-13a4.3,4.3 0,0 1,4.3 -4.3z" />
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="0.74"
+        android:scaleY="0.74">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M6.5,12C6.5,5.5 11,1.5 19,1C15.5,3 14.2,4.8 13.6,7z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M17.5,12C17.5,18.5 13,22.5 5,23C8.5,21 9.8,19.2 10.4,17z" />
+        <path
+            android:strokeColor="#FF000000"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M8.1,12a3.9,3.9 0,1 1,7.8 0a3.9,3.9 0,1 1,-7.8 0z" />
+    </group>
+</vector>

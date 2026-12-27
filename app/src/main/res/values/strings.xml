@@ -141,6 +141,7 @@
     <string name="settings_weather_notification_switch">Show weather notification (expands to next 6 hours)</string>
     <string name="settings_daily_spline_switch">Smooth daily/past forecast graphs (spline)</string>
     <string name="settings_dark_map_switch">Dark map theme (off = light)</string>
+    <string name="settings_moon_phases_switch">Moon phases (off = crescent)</string>
     <string name="settings_home_location_label">Home location (zip code)</string>
     <string name="settings_home_location_set">Set</string>
     <string name="settings_home_location_reset">Default</string>
@@ -307,6 +308,7 @@
 <p><b>Smooth graphs (spline)</b> - draws the Daily and Past forecast graphs as smooth curves through each point instead of straight lines between them. It only changes how the line looks, not the values. Past graphs with many points stay straight.</p>
 <p><b>Show notification</b> - keeps a notification with current conditions; expand it to see the next 6 hours.</p>
 <p><b>Dark map theme</b> - dark base map on the Radar tab; off uses the light street map.</p>
+<p><b>Moon phases</b> - night weather icons are drawn over the actual phase of the moon; off uses the same crescent moon every night.</p>
 
 <p><b>DISPLAY</b></p>
 <p><b>Screen brightness</b> - brightness while the room is lit (active mode), with the normal layout showing.</p>

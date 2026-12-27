@@ -264,6 +264,25 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/settings_phone_label"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="@string/settings_moon_phases_switch" />
+
+                <Switch
+                    android:id="@+id/moonPhasesSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
             <View style="@style/settings_phone_divider" />
 
             <!-- DISPLAY: the sliders, then the background-image folder -->

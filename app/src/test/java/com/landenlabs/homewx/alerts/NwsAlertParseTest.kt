@@ -24,13 +24,15 @@ class NwsAlertParseTest {
         status: String = "Actual",
         messageType: String = "Alert",
         expires: String = "2026-11-18T07:00:00-05:00",
-        ends: String? = "2026-11-18T19:00:00-05:00"
+        ends: String? = "2026-11-18T19:00:00-05:00",
+        vtec: String? = null
     ) = """
         {"id":"https://api.weather.gov/alerts/$id","type":"Feature","properties":{
           "id":"$id","areaDesc":"Western Essex; Eastern Rockingham",
           "sent":"2026-11-17T03:12:00-05:00","effective":"2026-11-17T03:12:00-05:00",
           "onset":"2026-11-17T19:00:00-05:00","expires":"$expires",
           "ends":${ends?.let { "\"$it\"" } ?: "null"},
+          "parameters":{${vtec?.let { "\"VTEC\":[\"$it\"]" } ?: ""}},
           "status":"$status","messageType":"$messageType","severity":"$severity",
           "certainty":"Likely","urgency":"Expected","event":"$event",
           "senderName":"NWS Boston/Norton MA","headline":"$event issued",
@@ -40,6 +42,17 @@ class NwsAlertParseTest {
 
     private fun collection(vararg features: String) =
         """{"type":"FeatureCollection","features":[${features.joinToString(",")}]}"""
+
+    @Test fun readsPhenomenaFromVtec() {
+        val alerts = NwsAlertProvider.parse(
+            collection(
+                feature("a", "Winter Storm Watch", vtec = "/O.NEW.KBOX.WS.A.0012.261118T0000Z-261119T0000Z/"),
+                feature("b", "Special Weather Statement")
+            ), now
+        )
+        assertEquals(listOf("WS" to "A", null to null), alerts.map { it.phenomena to it.significance })
+        assertEquals(listOf(AlertCategory.WINTER, AlertCategory.OTHER), alerts.map { it.category })
+    }
 
     @Test fun parsesFields() {
         val alerts = NwsAlertProvider.parse(collection(feature("a1", "Winter Storm Warning")), now)

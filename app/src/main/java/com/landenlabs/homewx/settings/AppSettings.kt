@@ -32,6 +32,7 @@ object AppSettings {
     private const val KEY_SMOOTHING_WINDOW_MINUTES = "smoothing_window_minutes"
     private const val KEY_FLAT_RANGE_THRESHOLD = "flat_range_threshold"
     private const val KEY_DARK_MAP_THEME = "dark_map_theme"
+    private const val KEY_MOON_PHASES = "moon_phases"
     private const val KEY_DAILY_WEATHER_SPLINE_ENABLED = "daily_weather_spline_enabled"
     private const val KEY_TELEMETRY_ENABLED = "telemetry_enabled"
     private const val KEY_WEATHER_NOTIFICATION_ENABLED = "weather_notification_enabled"
@@ -187,6 +188,14 @@ object AppSettings {
 
     fun setDarkMapTheme(context: Context, enabled: Boolean) {
         prefs(context).edit { putBoolean(KEY_DARK_MAP_THEME, enabled) }
+    }
+
+    /** Night weather icons: on = drawn over the moon's actual phase, off = over a fixed crescent. */
+    fun isMoonPhasesEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_MOON_PHASES, true)
+
+    fun setMoonPhasesEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit { putBoolean(KEY_MOON_PHASES, enabled) }
     }
 
     /** The configured RSS feeds, in tab order: feed 1 always, feed 2 only if it has a URL. A feed

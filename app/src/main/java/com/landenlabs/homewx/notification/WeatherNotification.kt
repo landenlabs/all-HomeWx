@@ -22,7 +22,8 @@ import com.landenlabs.homewx.R
 import com.landenlabs.homewx.model.UiState
 import com.landenlabs.homewx.settings.AppSettings
 import com.landenlabs.homewx.state.AppState
-import com.landenlabs.homewx.ui.weatherIconRes
+import com.landenlabs.homewx.ui.loadWeatherIcon
+import com.landenlabs.homewx.ui.weatherIconLayers
 import com.landenlabs.homewx.weather.precipChanceAt
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -101,7 +102,7 @@ object WeatherNotification {
         )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_thermometer)
-            .setLargeIcon(loadIcon(context, current.iconKey))
+            .setLargeIcon(loadIcon(context, current.iconKey, current.observedAtMillis))
             .setContentTitle(title)
             .setContentText(summary)
             .setContentIntent(contentIntent)
@@ -114,9 +115,11 @@ object WeatherNotification {
         manager.notify(NOTIFICATION_ID, builder.build())
     }
 
-    private fun loadIcon(context: Context, iconKey: String): Bitmap? {
+    private fun loadIcon(context: Context, iconKey: String, atMillis: Long): Bitmap? {
         // Rendered via Drawable (not BitmapFactory) so vector / animated-vector icons work too.
-        val drawable = ContextCompat.getDrawable(context, weatherIconRes(iconKey)) ?: return null
+        val drawable = loadWeatherIcon(
+            context, weatherIconLayers(iconKey, atMillis, AppSettings.isMoonPhasesEnabled(context))
+        ) ?: return null
         return drawable.toBitmap(LARGE_ICON_PX, LARGE_ICON_PX)
     }
 

@@ -1,0 +1,139 @@
+category,event_description,phenomena,significance,threat,region
+Air Quality,Air Pollution Warning,TAP,W,O,USA
+Air Quality,Air Pollution Watch,TAP,A,Y,USA
+Air Quality,Air Quality Advisory,TAQ,Y,Y,USA
+Air Quality,Air Quality Alert,TAQ,L,Y,USA
+Air Quality,Air Quality Warning,TAQ,W,O,USA
+Air Quality,Air Quality Watch,TAQ,A,Y,USA
+Air Quality,Air Stagnation Advisory,AS,Y,Y,USA
+Air Quality,Air Stagnation Outlook,AS,O,Y,USA
+Air Quality,Dust Advisory,DS,Y,Y,USA
+Air Quality,Ozone Action Day,TOZ,A,Y,USA
+Air Quality,Ozone Alert,TOZ,L,Y,USA
+Air Quality,Ozone Warning,TOZ,W,O,USA
+Avalanche,Avalanche Bulletin,TAV,M,Y,USA
+Avalanche,Avalanche Warning,TAV,W,O,USA
+Avalanche,Avalanche Watch,TAV,A,Y,USA
+Coastal,Beach Hazard Statement,BH,S,Y,USA
+Coastal,Coastal Flood Advisory,CF,Y,Y,USA
+Coastal,Coastal Flood Statement,CF,S,Y,USA
+Coastal,Coastal Flood Warning,CF,W,O,USA
+Coastal,Coastal Flood Watch,CF,A,Y,USA
+Coastal,Coastal/Lakeshore Bulletin,TCL,B,Y,USA
+Coastal,Freezing Spray Advisory,ZY,Y,O,USA
+Coastal,Freezing Spray Advisory,UP,Y,O,USA
+Coastal,Gale Warning,GL,W,O,USA
+Coastal,Gale Watch,GL,A,Y,USA
+Coastal,Hazardous Seas Warning,SE,W,O,USA
+Coastal,Hazardous Seas Watch,SE,A,Y,USA
+Coastal,Heavy Freezing Spray Warning,UP,W,O,USA
+Coastal,Heavy Freezing Spray Watch,UP,A,Y,USA
+Coastal,High Surf Advisory,SU,Y,Y,USA
+Coastal,High Surf Warning,SU,W,O,USA
+Coastal,Hurricane Force Wind Warning,HF,W,R,USA
+Coastal,Hurricane Force Wind Watch,HF,A,Y,USA
+Coastal,Lake Wind Advisory,LW,Y,Y,USA
+Coastal,Lakeshore Flood Advisory,LS,Y,O,USA
+Coastal,Lakeshore Flood Statement,LS,S,Y,USA
+Coastal,Lakeshore Flood Warning,LS,W,O,USA
+Coastal,Lakeshore Flood Watch,LS,A,Y,USA
+Coastal,Low Water Advisory,LO,Y,Y,USA
+Coastal,Marine Weather Statement,MA,S,Y,USA
+Coastal,Rip Current Statement,RP,S,O,USA
+Coastal,Small Craft Advisory,SC,Y,Y,USA
+Coastal,Special Marine Warning,MA,W,O,USA
+Coastal,Storm Warning,SR,W,O,USA
+Coastal,Storm Watch,SR,A,Y,USA
+Coastal,Tsunami Advisory,TS,Y,O,USA
+Coastal,Tsunami Bulletin,TS,B,O,USA
+Coastal,Tsunami Warning,TS,W,R,USA
+Coastal,Tsunami Watch,TS,A,O,USA
+Rain/Flood,Flash Flood Statement,FF,S,R,USA
+Rain/Flood,Flash Flood Warning,FF,W,R,USA
+Rain/Flood,Flash Flood Watch,FF,A,O,USA
+Rain/Flood,Flood Advisory,FA,Y,O,USA
+Rain/Flood,Flood Bulletin,FA,B,O,USA
+Rain/Flood,Flood Warning,FA,W,R,USA
+Rain/Flood,Flood Watch,FA,A,O,USA
+Rain/Flood,Hydrologic Outlook,TSF,O,Y,USA
+Rain/Flood,Hydrologic Statement,HY,S,O,USA
+Rain/Flood,River Flood Advisory,FL,Y,O,USA
+Rain/Flood,River Flood Warning,FL,W,R,USA
+Rain/Flood,River Flood Watch,FL,A,O,USA
+Temperature,Excessive Heat Warning,EH,W,O,USA
+Temperature,Excessive Heat Watch,EH,A,Y,USA
+Temperature,Extreme Heat Warning,XH,W,O,USA
+Temperature,Extreme Heat Watch,XH,A,O,USA
+Temperature,Extreme Cold Warning,EC,W,O,USA
+Temperature,Extreme Cold Watch,EC,A,Y,USA
+Temperature,Freeze Warning,FZ,W,O,USA
+Temperature,Freeze Watch,FZ,A,Y,USA
+Temperature,Frost Advisory,FR,Y,Y,USA
+Temperature,Heat Advisory,HT,Y,Y,USA
+Temperature,Cold Weather Advisory,CW,Y,Y,USA
+Thunderstorm,Severe Thunderstorm Warning,SV,W,R,USA
+Thunderstorm,Severe Thunderstorm Watch,SV,A,O,USA
+Thunderstorm,Severe Weather Warning,TSA,W,R,USA
+Thunderstorm,Severe Weather Watch,TSA,A,O,USA
+Thunderstorm,Tornado Warning,TO,W,R,USA
+Thunderstorm,Tornado Watch,TO,A,O,USA
+Tropical,Hurricane Warning,HU,W,R,USA
+Tropical,Hurricane Watch,HU,A,O,USA
+Tropical,Storm Surge Warning,SS,W,O,USA
+Tropical,Storm Surge Watch,SS,A,Y,USA
+Tropical,Tropical Cyclone Statement,HU,S,Y,USA
+Tropical,Tropical Storm Warning,TR,W,R,USA
+Tropical,Tropical Storm Watch,TR,A,O,USA
+Tropical,Tropical Weather Statement,HU,S,Y,USA
+Tropical,Tropical Weather Statement,TTP,S,O,USA
+Tropical,Typhoon Local Statement,TY,S,R,USA
+Tropical,Typhoon Statement,TY,S,R,USA
+Tropical,Typhoon Warning,TY,W,R,USA
+Tropical,Typhoon Watch,TY,A,O,USA
+Visibility,Ashfall Advisory,AF,Y,Y,USA
+Visibility,Ashfall Advisory,MH,Y,Y,USA
+Visibility,Ashfall Warning,AF,W,O,USA
+Visibility,Ashfall Warning,MH,W,O,USA
+Visibility,Blowing Dust Advisory,DU,Y,Y,USA
+Visibility,Blowing Dust Warning,DU,W,O,USA
+Visibility,Dense Fog Advisory,FG,Y,Y,USA
+Visibility,Dense Fog Advisory,MF,Y,O,USA
+Visibility,Dense Smoke Advisory,MS,Y,O,USA
+Visibility,Dense Smoke Advisory,SM,Y,O,USA
+Visibility,Dust Storm Warning,DS,W,O,USA
+Wind,Brisk Wind Advisory,BW,Y,Y,USA
+Wind,Extreme Wind Warning,EW,W,R,USA
+Wind,High Wind Warning,HW,W,O,USA
+Wind,High Wind Watch,HW,A,Y,USA
+Wind,Wind Advisory,WI,Y,Y,USA
+Winter Precipitation,Blizzard Warning,BZ,W,R,USA
+Winter Precipitation,Freezing Fog Advisory,ZF,Y,O,USA
+Winter Precipitation,Ice Storm Warning,IS,W,R,USA
+Winter Precipitation,Lake Effect Snow Warning,LE,W,R,USA
+Winter Precipitation,Snow Squall Warning,SQ,W,R,USA
+Winter Precipitation,Winter Storm Warning,WS,W,R,USA
+Winter Precipitation,Winter Storm Watch,WS,A,O,USA
+Winter Precipitation,Winter Weather Advisory,WW,Y,O,USA
+Winter Precipitation,Winter Weather Bulletin,WW,B,O,USA
+Miscellaneous,911 Telephone Outage Emergency,TNO,L,Y,USA
+Miscellaneous,Administrative Message,TAD,M,Y,USA
+Miscellaneous,Airport Weather Warning,TAW,W,Y,USA
+Miscellaneous,Child Abduction Emergency,TCA,L,Y,USA
+Miscellaneous,Civil Danger Warning,TCD,W,O,USA
+Miscellaneous,Civil Emergency Message,TCE,M,Y,USA
+Miscellaneous,Earthquake Warning,TEQ,W,O,USA
+Miscellaneous,Evacuation Immediate Bulletin,TEV,L,O,USA
+Miscellaneous,Fire Warning,TFI,W,O,USA
+Miscellaneous,Fire Weather Bulletin,FW,B,Y,USA
+Miscellaneous,Fire Weather Watch,FW,A,Y,USA
+Miscellaneous,Hazardous Materials Warning,THM,W,O,USA
+Miscellaneous,Law Enforcement Warning,TLA,W,O,USA
+Miscellaneous,Local Area Emergency,TLC,L,O,USA
+Miscellaneous,Network Message Notification,TNM,L,Y,USA
+Miscellaneous,Nuclear Power Plant Warning,TNU,W,R,USA
+Miscellaneous,Radiological Hazard Warning,TRH,W,O,USA
+Miscellaneous,Red Flag Warning,FW,W,Y,USA
+Miscellaneous,Shelter In Place Warning,TSP,W,O,USA
+Miscellaneous,Special Weather Statement,TSL,S,O,USA
+Miscellaneous,Volcano Warning,TVO,W,O,USA
+Miscellaneous,Weather Bulletin,TWX,B,Y,USA

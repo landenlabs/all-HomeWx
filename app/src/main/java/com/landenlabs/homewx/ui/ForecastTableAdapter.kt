@@ -32,6 +32,7 @@ private const val MISSING = "-"
 /** One display-ready row of the forecast table view. [iconKey] is null for an hour with no data at
  *  all. [isNow] marks the current hour/day, which gets a green time label and a tinted background. */
 data class ForecastTableRow(
+    val timeMillis: Long,
     val timeText: String,
     val iconKey: String?,
     val tempText: String,
@@ -79,6 +80,7 @@ fun buildHourlyTableRows(hours: List<HourlyForecastEntry>, nowMillis: Long, wind
         daySlots.forEachIndexed { i, (hourMillis, entry) ->
             rows.add(
                 ForecastTableRow(
+                    timeMillis = hourMillis,
                     timeText = timeFormat.format(Date(hourMillis)),
                     iconKey = entry?.iconKey?.ifEmpty { null },
                     tempText = temps[i]?.let { "$it°" } ?: MISSING,
@@ -129,6 +131,7 @@ fun buildDailyTableRows(
 
     val past = pastSnapshots.sortedBy { it.dayStartMillis }.map { s ->
         ForecastTableRow(
+            timeMillis = s.dayStartMillis,
             timeText = dayFormat.format(Date(s.dayStartMillis)),
             iconKey = s.iconKey?.ifEmpty { null },
             tempText = highLow(s.tempHighF, s.tempLowF),
@@ -140,6 +143,7 @@ fun buildDailyTableRows(
     val rest = currentAndFuture.map { d ->
         val isToday = isSameDay(d.dateMillis, nowMillis)
         ForecastTableRow(
+            timeMillis = d.dateMillis,
             timeText = dayFormat.format(Date(d.dateMillis)),
             iconKey = d.iconKey.ifEmpty { null },
             tempText = highLow(d.highF, d.lowF),
@@ -191,7 +195,7 @@ class ForecastTableAdapter : RecyclerView.Adapter<ForecastTableAdapter.ViewHolde
                 binding.tableIcon.visibility = View.INVISIBLE
             } else {
                 binding.tableIcon.visibility = View.VISIBLE
-                binding.tableIcon.setWeatherIcon(row.iconKey)
+                binding.tableIcon.setWeatherIcon(row.iconKey, row.timeMillis)
             }
             binding.tableTempText.set(row.tempText, row.tempColorRes)
             binding.tableWindText.set(row.windText, row.windColorRes)
