@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  On 2026-12-29 the Iowa Environmental Mesonet (radar and 72-hour rainfall tiles) moved to a
+  certificate issued under SSL.com's 2022 TLS roots. Android 13 devices without newer root updates
+  don't have those roots, so every IEM request failed with "Trust anchor for certification path
+  not found". Both public roots (copied from Mozilla's CA bundle) are trusted for that host only,
+  in addition to the system store; certificate checking stays fully on everywhere.
+-->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="false">mesonet.agron.iastate.edu</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/ssl_com_tls_rsa_root_2022" />
+            <certificates src="@raw/ssl_com_tls_ecc_root_2022" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

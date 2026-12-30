@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HomeWx</title>
+  <link rel="icon" href="img/wx_sun_30d.png">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <section id="weather" aria-label="Weather">
+    <header id="titleBar">
+      <button id="olderDay" aria-label="Previous day">‹</button>
+      <button id="dateText" title="Back to now"></button>
+      <button id="newerDay" aria-label="Next day">›</button>
+      <button id="settingsButton" aria-label="Settings">⚙</button>
+    </header>
+    <p id="place"></p>
+    <div id="headline">
+      <img id="icon" alt="" hidden>
+      <div><div id="temp">Loading…</div><div id="trends"></div></div>
+    </div>
+    <dl id="details"></dl>
+    <p id="weatherStatus" class="status" role="status"></p>
+  </section>
+
+  <main>
+    <nav id="tabs" class="tabs" aria-label="Panels">
+      <a href="#forecast">Forecast</a><a href="#radar">Radar</a><a href="#rivers">Rivers</a><a href="#news">News</a>
+    </nav>
+
+    <section id="forecast" class="panel">
+      <div class="toolbar">
+        <div id="ranges" class="tabs">
+          <button data-range="past">Past</button><button data-range="hourly">Hourly</button><button data-range="daily">Daily</button>
+        </div>
+        <fieldset id="periods">
+          <label><input type="radio" name="period" value="all"> All</label>
+          <label><input type="radio" name="period" value="today" checked> Today</label>
+          <label><input type="radio" name="period" value="plus24"> +24 Hours</label>
+        </fieldset>
+        <button id="viewToggle"></button>
+      </div>
+      <div id="forecastBody"></div>
+    </section>
+
+    <section id="radar" class="panel">
+      <div class="toolbar">
+        <button id="radarPlay">▶ Play</button><span id="radarText" role="status"></span>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <section id="rivers" class="panel"></section>
+
+    <section id="news" class="panel">
+      <div id="newsTabs" class="tabs toolbar"></div>
+      <div id="newsBody"></div>
+    </section>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Settings</h2>
+      <label>Zip code <input id="zipInput" inputmode="numeric" maxlength="5" placeholder="Leave blank to keep"></label>
+      <label>Forecast days <input id="daysInput" type="number" min="1" max="16" required></label>
+      <label>Darken background <input id="darkenInput" type="range" min="0" max="90"></label>
+      <fieldset><legend>River gauges (up to 6)</legend><div id="gaugeList"></div></fieldset>
+      <p id="settingsStatus" class="status" role="status"></p>
+      <menu><button id="settingsReset" type="button">Reset</button><button value="cancel" formnovalidate>Cancel</button><button id="settingsSave" type="button">Save</button></menu>
+    </form>
+  </dialog>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

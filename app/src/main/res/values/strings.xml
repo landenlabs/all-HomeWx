@@ -55,6 +55,11 @@
     <string name="radar_rain_72h_updated">Past 72h rainfall total - updated %1$s</string>
     <string name="radar_wind_updated">NWS forecast wind speed, this hour - updated %1$s</string>
     <string name="radar_rain_forecast_72h_updated">Next 72h forecast rainfall (QPF) - updated %1$s</string>
+    <string name="radar_loading_layer">Loading map…</string>
+    <!-- The newest data could not be downloaded, e.g. "Update failed - data from Tue 11:25 AM". -->
+    <string name="radar_stale">Update failed - data from %1$s</string>
+    <string name="radar_tiles_missing">Some map tiles failed to load</string>
+    <string name="radar_loop_failed">Can\'t play the loop - no frames could be downloaded</string>
     <string name="radar_play_animation">Play radar animation</string>
     <string name="radar_pause_animation">Pause radar animation</string>
     <string name="radar_loading_animation">Loading radar…</string>

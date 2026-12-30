@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleCoroutineScope
@@ -39,9 +40,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.DelayedMapListener
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.tileprovider.modules.CantContinueException
-import org.osmdroid.tileprovider.modules.TileDownloader
+import org.osmdroid.tileprovider.modules.IFilesystemCache
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourcePolicy
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -145,8 +150,6 @@ private const val CLOUDS_ALPHA = 1f
 // disk cache first means playback only has to read from disk, which comfortably fits the budget.
 private const val PREFETCH_CONCURRENCY = 16
 private const val PREFETCH_PROGRESS_STEP = 20
-// Sequential requests per pass in probeConnectionReuse (see TileCacheDiagnostics).
-private const val CONNECTION_PROBE_TILES = 5
 private const val TAG = "RadarPanel"
 
 // Playback starts as soon as this many frames (downloaded newest first) are cached; the older
@@ -156,6 +159,10 @@ private const val MIN_FRAMES_TO_START = 3
 // tile the server doesn't have never "arrives", and the loop mustn't stall on it.
 private const val FRAME_LOAD_TIMEOUT_MS = 2_000L
 private const val FRAME_LOAD_POLL_MS = 25L
+// The same wait for a frame already known to have tiles the server wouldn't deliver.
+private const val PARTIAL_FRAME_LOAD_TIMEOUT_MS = 300L
+// A frame is left out of the loop when more than 1/this of its tiles couldn't be downloaded.
+private const val MAX_MISSING_TILE_FRACTION = 4
 
 // Esri "Dark Gray Canvas" (no API key; attribution: Esri, HERE, Garmin, (c) OpenStreetMap contributors).
 // CARTO's dark tiles now return an "API KEY REQUIRED" watermark. The base has no labels or
@@ -191,8 +198,24 @@ private class FixedLifetimeTilePolicy(private val lifetimeMs: Long) : TileSource
 }
 
 private const val GIBS_TILE_LIFETIME_MS = 24 * 60 * 60_000L
+// A past radar composite never changes either. IEM sends max-age=300 for all of them, which made
+// every loop pass re-download the frames it was showing.
+private const val HISTORY_TILE_LIFETIME_MS = 24 * 60 * 60_000L
+// WPC and NDFD sources are named by the hour, so a tile is good for as long as its name is in use.
+private const val HOURLY_TILE_LIFETIME_MS = 60 * 60_000L
 
-private val RETRY_REDRAW_DELAYS_MS = longArrayOf(1_000L, 3_000L)
+// After a live-frame load or a pan/zoom, the tiles in view are checked once after the first delay
+// and then re-fetched after each later one until none are missing or stale. osmdroid alone won't
+// do this: a failed tile is only retried on a redraw, and not within 5 s (UrlBackoff).
+private val TILE_REPAIR_DELAYS_MS = longArrayOf(1_500L, 2_500L, 5_000L, 10_000L, 20_000L, 40_000L)
+private const val TILE_REPAIR_CONCURRENCY = 4
+private const val MAP_MOVE_SETTLE_MS = 500L
+// IEM's max-age (5 min) less the early expiry: a live tile was downloaded this long before it expires.
+private const val LIVE_TILE_LIFETIME_MS = 5 * 60 * 1000L - LIVE_TILE_EARLY_EXPIRY_MS
+
+/** Tiles in view that aren't usable for [source]; [oldest] is when the most out-of-date stale one
+ *  was downloaded, or null if they are all absent. */
+private class TileGap(val source: OnlineTileSourceBase, val isOverlay: Boolean, val tiles: List<Long>, val oldest: Long?)
 
 /** Which tile layer the radar tab overlays on the base map. [maxZoom] is the deepest zoom level
  *  the server actually has tiles for - deeper map zooms are scaled up from it by osmdroid. */
@@ -230,7 +253,8 @@ private fun webMercatorBbox(pMapTileIndex: Long): String {
  *  be unique per fetch window - osmdroid's disk cache is keyed by source name, and this server
  *  sends max-age=0 - so [liveTileSource] stamps it with the current hour. */
 private class WpcQpfTileSource(name: String) :
-    OnlineTileSourceBase(name, 0, WPC_QPF_MAX_ZOOM, 256, ".png", arrayOf(WPC_QPF_EXPORT_URL)) {
+    OnlineTileSourceBase(name, 0, WPC_QPF_MAX_ZOOM, 256, ".png", arrayOf(WPC_QPF_EXPORT_URL), null,
+        FixedLifetimeTilePolicy(HOURLY_TILE_LIFETIME_MS)) {
     override fun getTileURLString(pMapTileIndex: Long): String =
         "$baseUrl?bbox=${webMercatorBbox(pMapTileIndex)}" +
             "&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true" +
@@ -241,7 +265,8 @@ private class WpcQpfTileSource(name: String) :
  *  (yyyy-MM-ddTHH:00, UTC). [name] must be unique per valid time - osmdroid's disk cache is
  *  keyed by source name - so [liveTileSource] stamps it with the hour. */
 private class NdfdWindTileSource(name: String, private val validTime: String) :
-    OnlineTileSourceBase(name, 0, NDFD_WIND_MAX_ZOOM, 256, ".png", arrayOf(NDFD_WMS_URL)) {
+    OnlineTileSourceBase(name, 0, NDFD_WIND_MAX_ZOOM, 256, ".png", arrayOf(NDFD_WMS_URL), null,
+        FixedLifetimeTilePolicy(HOURLY_TILE_LIFETIME_MS)) {
     override fun getTileURLString(pMapTileIndex: Long): String =
         "$baseUrl?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=$NDFD_WIND_LAYER&STYLES=" +
             "&CRS=EPSG:3857&BBOX=${webMercatorBbox(pMapTileIndex)}&WIDTH=256&HEIGHT=256" +
@@ -297,12 +322,10 @@ class RadarPanel(
             tileDownloadMaxQueueSize = 100
             tileFileSystemThreads = 16
             tileFileSystemMaxQueueSize = 100
-            // Per-tile logging is off for now. Uncomment to log every tile request/response
-            // (url, HTTP status, mime type) under tag "OsmDroid", so failures during
-            // prefetch/playback show up in logcat instead of silently rendering blank.
-            // TEMP 2026-12-07 (Clouds layer mostly blank): on in debug builds while diagnosing.
-            isDebugMode = com.landenlabs.homewx.BuildConfig.DEBUG
-            isDebugMapTileDownloader = com.landenlabs.homewx.BuildConfig.DEBUG
+            // Logs every tile request and cache miss (tag "OsmDroid"): thousands of lines a second
+            // during playback. ReliableTileDownloader already logs failures, so leave these off.
+            isDebugMode = false
+            isDebugMapTileDownloader = false
             // Must stay off: besides logging, TilesOverlay draws each tile's top/left edge and
             // z/x/y index onto the map when this is set.
             isDebugTileProviders = false
@@ -320,6 +343,8 @@ class RadarPanel(
     val root: View get() = binding.root
 
     private val updatedAtFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
+    /** Data that failed to update may be from another day, so this one includes it. */
+    private val staleAtFormat = SimpleDateFormat("EEE h:mm a", Locale.getDefault())
     private val frameTimestampFormat = SimpleDateFormat("yyyyMMddHHmm", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC")
     }
@@ -330,7 +355,7 @@ class RadarPanel(
         timeZone = TimeZone.getTimeZone("UTC")
     }
     private val radarTileProvider: MapTileProviderBasic
-    private val tileDownloader = TileDownloader()
+    private val tileDownloader = ReliableTileDownloader()
     /** Save/download timings for the radar and reference providers plus the prefetches; logged
      *  (tag "TileCache") and reset at the end of each prefetch and on each auto-refresh tick. */
     private val tileTiming = TileTimingStats()
@@ -338,6 +363,7 @@ class RadarPanel(
     private var overzoomJob: Job? = null
     private var autoRefreshJob: Job? = null
     private var gibsTimesJob: Job? = null
+    private var tileRepairJob: Job? = null
     private val gibsTimes = HashMap<RadarLayer, GibsTimes>()
     private var layer = RadarLayer.RADAR
     private val radarOverlay: TilesOverlay
@@ -354,6 +380,9 @@ class RadarPanel(
     private var prefetchPercent: Int? = null
     /** True once [playFrames] has shown its first frame, until [stopAnimation]. */
     private var playbackRunning = false
+    /** During playback, the overlay on screen and the one the next frame loads into. */
+    private var shownBuffer: Pair<TilesOverlay, MapTileProviderBasic>
+    private var hiddenBuffer: Pair<TilesOverlay, MapTileProviderBasic>
     private val referenceTileProvider: MapTileProviderBasic
     private val referenceOverlay: TilesOverlay
     private val bordersOverlay = BordersOverlay(container.resources.displayMetrics.density).apply { isEnabled = false }
@@ -366,7 +395,7 @@ class RadarPanel(
     }
 
     init {
-        radarTileProvider = MapTileProviderBasic(context, liveTileSource(), TimingTileWriter(WalSqlTileWriter(), tileTiming))
+        radarTileProvider = ReliableTileProvider(context, liveTileSource(), TimingTileWriter(WalSqlTileWriter(), tileTiming))
         // Unlike the MapView's own built-in tile provider (which MapView wires to a
         // SimpleInvalidationHandler itself), a standalone MapTileProviderBasic like this one has
         // no handler by default - every asynchronous tile load completes with nowhere to report
@@ -379,7 +408,7 @@ class RadarPanel(
             loadingLineColor = Color.TRANSPARENT
         }
 
-        frameTileProvider = MapTileProviderBasic(context, liveTileSource(), TimingTileWriter(WalSqlTileWriter(), tileTiming))
+        frameTileProvider = ReliableTileProvider(context, liveTileSource(), TimingTileWriter(WalSqlTileWriter(), tileTiming))
         // Same reason as radarTileProvider: needed if a frame is shown before all its tiles
         // landed (FRAME_LOAD_TIMEOUT_MS) so the late ones still get drawn.
         frameTileProvider.tileRequestCompleteHandlers.add(SimpleInvalidationHandler(binding.radarMapView))
@@ -389,7 +418,10 @@ class RadarPanel(
             isEnabled = false
         }
 
-        referenceTileProvider = MapTileProviderBasic(context, DARK_REFERENCE_TILE_SOURCE, TimingTileWriter(WalSqlTileWriter(), tileTiming))
+        shownBuffer = radarOverlay to radarTileProvider
+        hiddenBuffer = frameOverlay to frameTileProvider
+
+        referenceTileProvider = ReliableTileProvider(context, DARK_REFERENCE_TILE_SOURCE, TimingTileWriter(WalSqlTileWriter(), tileTiming))
         referenceTileProvider.tileRequestCompleteHandlers.add(SimpleInvalidationHandler(binding.radarMapView))
         referenceOverlay = TilesOverlay(referenceTileProvider, context).apply {
             loadingBackgroundColor = Color.TRANSPARENT
@@ -398,7 +430,12 @@ class RadarPanel(
         }
 
         binding.radarMapView.apply {
-            setTileSource(baseTileSource())
+            // Replaces the MapView's built-in provider so the base map gets the same timeouts/retries.
+            setTileProvider(ReliableTileProvider(context, baseTileSource(), TimingTileWriter(WalSqlTileWriter(), tileTiming)))
+            addMapListener(DelayedMapListener(object : MapListener {
+                override fun onScroll(event: ScrollEvent?): Boolean { scheduleTileRepair(); return false }
+                override fun onZoom(event: ZoomEvent?): Boolean { scheduleTileRepair(); return false }
+            }, MAP_MOVE_SETTLE_MS))
             setMultiTouchControls(true)
             overlays.add(radarOverlay)
             overlays.add(frameOverlay)
@@ -612,7 +649,9 @@ class RadarPanel(
             binding.radarMapView.controller.setCenter(GeoPoint(home.latitude, home.longitude))
         }
         applyMapTheme()
-        showLiveFrame()
+        // A running loop refreshes itself, and loading the live layer into one of its two buffers
+        // would flash the wrong frame.
+        if (animationJob == null) showLiveFrame()
         updateHomeMarker()
     }
 
@@ -653,6 +692,8 @@ class RadarPanel(
         playbackRunning = false
         binding.radarPlayButton.setImageResource(R.drawable.ic_play)
         binding.radarPlayButton.contentDescription = context.getString(R.string.radar_play_animation)
+        shownBuffer = radarOverlay to radarTileProvider
+        hiddenBuffer = frameOverlay to frameTileProvider
         // The live layer always lives in radarOverlay; drop the back buffer and its frame.
         radarOverlay.isEnabled = true
         frameOverlay.isEnabled = false
@@ -660,35 +701,58 @@ class RadarPanel(
         showLiveFrame()
     }
 
+    /** Plays the loop until [stopAnimation], rebuilding the frame list every [AUTO_REFRESH_MS] so a
+     *  loop left running keeps up with the current time. Frames already on disk aren't fetched again. */
     private fun startAnimation() {
         if (!layer.isAnimatable) return
+        tileRepairJob?.cancel()
+        // Switch the button right away: downloading the first frames can take a few seconds.
+        binding.radarPlayButton.setImageResource(R.drawable.ic_pause)
+        binding.radarPlayButton.contentDescription = context.getString(R.string.radar_pause_animation)
         animationJob = lifecycleScope.launch {
-            if (layer.isSatellite) loadGibsTimes(layer)
-            val frameTimes = buildFrameTimestamps()
-            ALog.i.msg(TAG, "startAnimation: ", frameTimes.size, " frames, oldest=", frameTimes.first(), " newest=",
-                frameTimes.last())
-            // Main-thread only: which frames are fully in the disk cache and can be played.
-            val cached = BooleanArray(frameTimes.size)
-            var cachedCount = 0
-            coroutineScope {
-                launch {
-                    prefetchFrames(frameTimes) { frame -> cached[frame] = true; cachedCount++ }
-                }
-                val startAfter = minOf(MIN_FRAMES_TO_START, frameTimes.size)
-                while (cachedCount < startAfter) delay(FRAME_LOAD_POLL_MS)
-                binding.radarPlayButton.setImageResource(R.drawable.ic_pause)
-                binding.radarPlayButton.contentDescription = context.getString(R.string.radar_pause_animation)
-                playFrames(frameTimes, cached)
-            }
+            while (playLatestFrames()) Unit
+            ALog.w.msg(TAG, "startAnimation: no playable frames - back to the live layer")
+            Toast.makeText(context, R.string.radar_loop_failed, Toast.LENGTH_LONG).show()
+            stopAnimation()
         }
     }
 
-    /** Loops forever over the cached frames in time order (skipping ones still downloading),
+    /** Downloads and plays the current set of frames until they are due for a refresh. Returns
+     *  false if none could be downloaded. */
+    private suspend fun playLatestFrames(): Boolean {
+        if (layer.isSatellite) loadGibsTimes(layer)
+        val frameTimes = buildFrameTimestamps()
+        ALog.i.msg(TAG, "playLatestFrames: ", frameTimes.size, " frames, oldest=", frameTimes.first(), " newest=",
+            frameTimes.last())
+        // Main-thread only: which frames are in the disk cache and can be played, and how many of
+        // each one's tiles could not be downloaded.
+        val cached = BooleanArray(frameTimes.size)
+        val missing = IntArray(frameTimes.size)
+        var cachedCount = 0
+        return coroutineScope {
+            val prefetch = launch {
+                prefetchFrames(frameTimes) { frame, missingTiles, tileCount ->
+                    missing[frame] = missingTiles
+                    if (missingTiles * MAX_MISSING_TILE_FRACTION <= tileCount) {
+                        cached[frame] = true
+                        cachedCount++
+                    }
+                }
+            }
+            val startAfter = minOf(MIN_FRAMES_TO_START, frameTimes.size)
+            while (cachedCount < startAfter && prefetch.isActive) delay(FRAME_LOAD_POLL_MS)
+            if (cachedCount == 0) return@coroutineScope false
+            playFrames(frameTimes, cached, missing)
+            true
+        }
+    }
+
+    /** Loops over the cached frames in time order (skipping ones still downloading),
      *  double-buffered so a frame never flashes blank: the next frame loads into the hidden
-     *  overlay while the current one stays on screen, then the two swap. */
-    private suspend fun playFrames(frameTimes: List<Date>, cached: BooleanArray) {
-        var shown = radarOverlay to radarTileProvider
-        var hidden = frameOverlay to frameTileProvider
+     *  overlay while the current one stays on screen, then the two swap. Returns at the end of the
+     *  first pass after [AUTO_REFRESH_MS], leaving the last frame on screen. */
+    private suspend fun playFrames(frameTimes: List<Date>, cached: BooleanArray, missing: IntArray) {
+        val refreshAt = SystemClock.uptimeMillis() + AUTO_REFRESH_MS
         var index = -1
         var lastSwap = 0L
         var passStart = SystemClock.uptimeMillis()
@@ -703,6 +767,7 @@ class RadarPanel(
                     elapsed / passFrames.coerceAtLeast(1), "ms/frame, load avg ",
                     passLoadMs / passFrames.coerceAtLeast(1), "ms, target ",
                     ANIMATION_FRAME_DELAY_MS, "ms)")
+                if (prefetchPercent == null && SystemClock.uptimeMillis() >= refreshAt) return
                 passStart = SystemClock.uptimeMillis()
                 passFrames = 0
                 passLoadMs = 0L
@@ -710,13 +775,14 @@ class RadarPanel(
             index = next
             val time = frameTimes[index]
             val loadStart = SystemClock.uptimeMillis()
-            loadFrameInto(hidden.first, hidden.second, historyTileSource(time))
+            loadFrameInto(hiddenBuffer.first, hiddenBuffer.second, historyTileSource(time),
+                if (missing[index] > 0) PARTIAL_FRAME_LOAD_TIMEOUT_MS else FRAME_LOAD_TIMEOUT_MS)
             passLoadMs += SystemClock.uptimeMillis() - loadStart
             passFrames++
             val wait = ANIMATION_FRAME_DELAY_MS - (SystemClock.uptimeMillis() - lastSwap)
             if (wait > 0) delay(wait)
-            hidden.first.isEnabled = true
-            shown.first.isEnabled = false
+            hiddenBuffer.first.isEnabled = true
+            shownBuffer.first.isEnabled = false
             binding.radarMapView.invalidate()
             lastSwap = SystemClock.uptimeMillis()
             if (!playbackRunning) ALog.i.msg(TAG, "playFrames: first frame on screen, prefetch at ",
@@ -726,7 +792,7 @@ class RadarPanel(
             binding.radarUpdatedText.text = prefetchPercent?.let {
                 context.getString(R.string.radar_frame_loading, updatedAtFormat.format(time), it)
             } ?: updatedAtFormat.format(time)
-            shown = hidden.also { hidden = shown }
+            shownBuffer = hiddenBuffer.also { hiddenBuffer = shownBuffer }
         }
     }
 
@@ -743,8 +809,9 @@ class RadarPanel(
      *  into its memory cache without drawing anything: TilesOverlay.drawTiles with a null canvas
      *  only requests tiles (osmdroid's own "download, don't display" path), and
      *  protectDisplayedTilesForCache stops them being evicted before they're shown. Returns
-     *  once every tile is in memory, or after [FRAME_LOAD_TIMEOUT_MS] with whatever arrived. */
-    private suspend fun loadFrameInto(overlay: TilesOverlay, provider: MapTileProviderBasic, source: OnlineTileSourceBase): Boolean {
+     *  once every tile is in memory, or after [timeoutMs] with whatever arrived. */
+    private suspend fun loadFrameInto(overlay: TilesOverlay, provider: MapTileProviderBasic, source: OnlineTileSourceBase,
+                                      timeoutMs: Long): Boolean {
         provider.tileSource = source
         provider.clearTileCache()
         val viewPort = RectL()
@@ -756,9 +823,9 @@ class RadarPanel(
             overlay.drawTiles(null, projection, projection.zoomLevel, viewPort)
             val states = overlay.tileStates
             if (states.notFound == 0) return true
-            if (SystemClock.uptimeMillis() - start >= FRAME_LOAD_TIMEOUT_MS) {
+            if (SystemClock.uptimeMillis() - start >= timeoutMs) {
                 ALog.w.msg(TAG, "loadFrameInto: ", source.name(), " still missing ", states.notFound, "/", states.total,
-                    " tiles after ", FRAME_LOAD_TIMEOUT_MS, "ms - showing it anyway")
+                    " tiles after ", timeoutMs, "ms - showing it anyway")
                 return false
             }
             delay(FRAME_LOAD_POLL_MS)
@@ -768,12 +835,15 @@ class RadarPanel(
     /** Downloads every frame's visible tiles into osmdroid's on-disk cache before playback starts.
      *  Without this, each frame flip during [startAnimation]'s loop has to fetch its tiles from
      *  the network from scratch - osmdroid's in-memory tile cache is cleared on every tileSource
-     *  swap and can only ever hold one frame's worth of tiles - so most frames rendered blank. */
-    private suspend fun prefetchFrames(frameTimes: List<Date>, onFrameCached: (frame: Int) -> Unit) {
+     *  swap and can only ever hold one frame's worth of tiles - so most frames rendered blank.
+     *  Tiles already on disk are skipped. [onFrameDone] runs on the main thread. */
+    private suspend fun prefetchFrames(
+        frameTimes: List<Date>, onFrameDone: (frame: Int, missingTiles: Int, tileCount: Int) -> Unit
+    ) {
         val tileIndices = visibleTileIndices()
         if (tileIndices.isEmpty()) {
             ALog.w.msg(TAG, "prefetchFrames: no visible tile indices for current viewport/zoom - skipping prefetch")
-            frameTimes.indices.forEach(onFrameCached)
+            frameTimes.indices.forEach { onFrameDone(it, 0, 0) }
             return
         }
         val writer = radarTileProvider.tileWriter
@@ -781,10 +851,12 @@ class RadarPanel(
         val total = frameTimes.size * tileIndices.size
         val completed = AtomicInteger(0)
         val failed = AtomicInteger(0)
+        val reused = AtomicInteger(0)
+        val missing = frameTimes.map { AtomicInteger(0) }
         val sampleSource = historyTileSource(frameTimes.last())
         ALog.i.msg(TAG, "prefetchFrames: fetching ", total, " tiles (", frameTimes.size, " frames x ", tileIndices.size,
             " tiles), sample url=", sampleSource.getTileURLString(tileIndices.first()))
-        binding.radarUpdatedText.text = context.getString(R.string.radar_loading_animation)
+        if (!playbackRunning) binding.radarUpdatedText.text = context.getString(R.string.radar_loading_animation)
         prefetchPercent = 0
         // Tiles still to download per frame; a frame becomes playable when its count hits 0.
         val remaining = frameTimes.map { AtomicInteger(tileIndices.size) }
@@ -798,21 +870,18 @@ class RadarPanel(
                 tileIndices.map { tileIndex ->
                     async {
                         semaphore.withPermit {
-                            val start = System.nanoTime()
-                            val drawable = try {
-                                tileDownloader.downloadTile(tileIndex, writer, source)
-                            } catch (e: CantContinueException) {
-                                // Log.w(TAG, "prefetchFrames: gave up on tile $tileIndex for ${source.name()}", e)
-                                null
+                            if (isTileFresh(writer, source, tileIndex)) {
+                                reused.incrementAndGet()
+                            } else if (!downloadTile(tileIndex, writer, source)) {
+                                failed.incrementAndGet()
+                                missing[frame].incrementAndGet()
                             }
-                            tileTiming.recordDownload(System.nanoTime() - start)
-                            if (drawable == null) failed.incrementAndGet()
                         }
                         val done = completed.incrementAndGet()
                         val frameDone = remaining[frame].decrementAndGet() == 0
                         if (frameDone || done == total || done % PREFETCH_PROGRESS_STEP == 0) {
                             withContext(Dispatchers.Main) {
-                                if (frameDone) onFrameCached(frame)
+                                if (frameDone) onFrameDone(frame, missing[frame].get(), tileIndices.size)
                                 prefetchPercent = done * 100 / total
                                 // Once playback is running, playFrames shows the % beside the frame time.
                                 if (!playbackRunning) {
@@ -827,12 +896,9 @@ class RadarPanel(
             }.awaitAll()
         }
         prefetchPercent = null
-        ALog.i.msg(TAG, "prefetchFrames: done, ", total - failed.get(), "/", total, " tiles cached, ", failed.get(),
-            " failed")
+        ALog.i.msg(TAG, "prefetchFrames: done, ", total - failed.get(), "/", total, " tiles cached (", reused.get(),
+            " already on disk), ", failed.get(), " failed")
         tileTiming.report("prefetchFrames $total tiles x$PREFETCH_CONCURRENCY", System.currentTimeMillis() - prefetchStart)
-        // Once per animation start, after the prefetch so it doesn't compete with it.
-        val probeUrls = tileIndices.take(CONNECTION_PROBE_TILES).map { sampleSource.getTileURLString(it) }
-        lifecycleScope.launch(Dispatchers.IO) { probeConnectionReuse(probeUrls, context.packageName) }
     }
 
     /** Tile indices (z/x/y, encoded) that osmdroid's TilesOverlay will draw for the current
@@ -840,14 +906,14 @@ class RadarPanel(
      *  TileSystem.getTileFromMercator at the map zoom), so a prefetch covers the drawn tiles with
      *  no padding. For layers whose [RadarLayer.maxZoom] is below the map zoom it returns the
      *  maxZoom parents of those tiles instead - the overlay scales those up. */
-    private fun visibleTileIndices(): List<Long> {
+    private fun visibleTileIndices(maxZoom: Int = layer.maxZoom): List<Long> {
         val projection = binding.radarMapView.projection
         val viewPort = projection.getMercatorViewPort(RectL())
         val mapZoom = projection.zoomLevel
         val drawRect = Rect()
         TileSystem.getTileFromMercator(viewPort, TileSystem.getTileSize(mapZoom), drawRect)
         val drawZoom = TileSystem.getInputTileZoomLevel(mapZoom)
-        val zoom = drawZoom.coerceAtMost(layer.maxZoom)
+        val zoom = drawZoom.coerceAtMost(maxZoom)
         val shift = drawZoom - zoom
         val tileUpperBound = 1 shl zoom
         val tiles = LinkedHashSet<Long>()
@@ -860,8 +926,6 @@ class RadarPanel(
                 tiles.add(MapTileIndex.getTileIndex(zoom, zx.mod(tileUpperBound), zy))
             }
         }
-        ALog.i.msg(TAG, "visibleTileIndices: mapZoom=", mapZoom, " drawRect=", drawRect, " -> ", tiles.size, " z", zoom,
-            " tiles")
         return tiles.toList()
     }
 
@@ -975,24 +1039,107 @@ class RadarPanel(
         radarTileProvider.tileSource = source
         radarTileProvider.clearTileCache()
         binding.radarMapView.invalidate()
-        binding.radarUpdatedText.text = context.getString(
-            when (layer) {
-                RadarLayer.RAIN_72H -> R.string.radar_rain_72h_updated
-                RadarLayer.RAIN_FORECAST_72H -> R.string.radar_rain_forecast_72h_updated
-                RadarLayer.WIND -> R.string.radar_wind_updated
-                else -> R.string.radar_updated
-            },
-            updatedAtFormat.format(Date())
-        )
-        // Requests still queued from the previous source/layer (often at a zoom the new source
-        // doesn't have) fail after the swap, and osmdroid neither retries them nor redraws on
-        // failure - SimpleInvalidationHandler only reacts to success - so those tiles stay blank
-        // until a pan/zoom forces a redraw. Redraw a couple of times to re-request them.
-        RETRY_REDRAW_DELAYS_MS.forEach { delayMs ->
-            binding.radarMapView.postDelayed({ binding.radarMapView.invalidate() }, delayMs)
-        }
+        // Says "updated" only once the tiles in view really are - see [scheduleTileRepair].
+        binding.radarUpdatedText.text = context.getString(R.string.radar_loading_layer)
+        scheduleTileRepair()
         prefetchOverzoomParents(source)
         scheduleAutoRefresh()
+    }
+
+    /** Checks the tiles in view shortly after a load or a pan/zoom and keeps re-fetching any that
+     *  are missing or stale, on all three tile layers, then sets the status text to what is really
+     *  on screen: updated, or how old the data is. Each call restarts it. */
+    private fun scheduleTileRepair() {
+        tileRepairJob?.cancel()
+        if (animationJob != null) return
+        tileRepairJob = lifecycleScope.launch {
+            var gaps = emptyList<TileGap>()
+            TILE_REPAIR_DELAYS_MS.forEachIndexed { pass, delayMs ->
+                delay(delayMs)
+                // Reopening the tab runs refresh(), which starts this again.
+                if (!root.isShown) return@launch
+                gaps = findTileGaps()
+                // The first pass only looks: osmdroid's own downloads may still be under way.
+                if (pass > 0 && gaps.isNotEmpty()) {
+                    val before = gaps.sumOf { it.tiles.size }
+                    fetchTiles(gaps)
+                    gaps = findTileGaps()
+                    ALog.i.msg(TAG, "tileRepair: pass ", pass, " fetched ", before, " tiles, ", gaps.sumOf { it.tiles.size },
+                        " still missing/stale")
+                }
+                // Draws whatever arrived since the last redraw, including osmdroid's own downloads.
+                binding.radarMapView.invalidate()
+                if (gaps.none { it.isOverlay }) showLiveStatus(null)
+                if (gaps.isEmpty()) return@launch
+            }
+            gaps.firstOrNull { it.isOverlay }?.let(::showLiveStatus)
+        }
+    }
+
+    /** Sets the status text for the live layer; [gap] is what could not be loaded, null if nothing. */
+    private fun showLiveStatus(gap: TileGap?) {
+        binding.radarUpdatedText.text = when {
+            gap == null -> context.getString(
+                when (layer) {
+                    RadarLayer.RAIN_72H -> R.string.radar_rain_72h_updated
+                    RadarLayer.RAIN_FORECAST_72H -> R.string.radar_rain_forecast_72h_updated
+                    RadarLayer.WIND -> R.string.radar_wind_updated
+                    else -> R.string.radar_updated
+                },
+                updatedAtFormat.format(Date())
+            )
+            gap.oldest != null -> context.getString(R.string.radar_stale, staleAtFormat.format(Date(gap.oldest)))
+            else -> context.getString(R.string.radar_tiles_missing)
+        }
+    }
+
+    /** The tiles in view that are absent from the disk cache - or, for the weather layer, expired. */
+    private suspend fun findTileGaps(): List<TileGap> {
+        val writer = radarTileProvider.tileWriter
+        val overlaySource = radarTileProvider.tileSource as OnlineTileSourceBase
+        val sources = listOfNotNull(
+            overlaySource,
+            binding.radarMapView.tileProvider.tileSource as? OnlineTileSourceBase,
+            DARK_REFERENCE_TILE_SOURCE.takeIf { referenceOverlay.isEnabled }
+        ).map { it to visibleTileIndices(it.maximumZoomLevel) }
+        return withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            sources.mapNotNull { (source, tiles) ->
+                val isOverlay = source === overlaySource
+                val expirations = tiles.associateWith { writer.getExpirationTimestamp(source, it) }
+                val bad = expirations.filterValues { it == null || (isOverlay && it < now) }
+                if (bad.isEmpty()) null
+                else TileGap(source, isOverlay, bad.keys.toList(), bad.values.filterNotNull().minOrNull()?.minus(LIVE_TILE_LIFETIME_MS))
+            }
+        }
+    }
+
+    private suspend fun fetchTiles(gaps: List<TileGap>) {
+        val writer = radarTileProvider.tileWriter
+        val semaphore = Semaphore(TILE_REPAIR_CONCURRENCY)
+        withContext(Dispatchers.IO) {
+            gaps.flatMap { gap ->
+                gap.tiles.map { tile -> async { semaphore.withPermit { downloadTile(tile, writer, gap.source) } } }
+            }.awaitAll()
+        }
+    }
+
+    private fun isTileFresh(writer: IFilesystemCache, source: OnlineTileSourceBase, tile: Long): Boolean =
+        (writer.getExpirationTimestamp(source, tile) ?: 0L) > System.currentTimeMillis()
+
+    /** Downloads one tile into the disk cache, bypassing osmdroid's queue. Blocking. */
+    private fun downloadTile(tile: Long, writer: IFilesystemCache, source: OnlineTileSourceBase): Boolean {
+        val start = System.nanoTime()
+        source.acquire() // honors the source's own limit on parallel downloads
+        try {
+            return tileDownloader.downloadTile(tile, writer, source) != null
+        } catch (e: CantContinueException) {
+            ALog.w.msg(TAG, "downloadTile: low memory", e)
+            return false
+        } finally {
+            source.release()
+            tileTiming.recordDownload(System.nanoTime() - start)
+        }
     }
 
     /** The overlay asks for tiles at the map's zoom, but GIBS satellite layers stop at
@@ -1010,13 +1157,7 @@ class RadarPanel(
             withContext(Dispatchers.IO) {
                 tiles.map { tile ->
                     async {
-                        val start = System.nanoTime()
-                        try {
-                            tileDownloader.downloadTile(tile, writer, source)
-                        } catch (e: CantContinueException) {
-                            // Log.w(TAG, "prefetchOverzoomParents: gave up on tile $tile", e)
-                        }
-                        tileTiming.recordDownload(System.nanoTime() - start)
+                        if (!isTileFresh(writer, source, tile)) downloadTile(tile, writer, source)
                     }
                 }.awaitAll()
             }
@@ -1048,7 +1189,7 @@ class RadarPanel(
         }
         return XYTileSource(
             "IEM-NEXRAD-HISTORY-$stamp", 0, 18, 256, ".png",
-            arrayOf("$HISTORY_TILE_URL_PREFIX$stamp/")
+            arrayOf("$HISTORY_TILE_URL_PREFIX$stamp/"), null, FixedLifetimeTilePolicy(HISTORY_TILE_LIFETIME_MS)
         )
     }
 }

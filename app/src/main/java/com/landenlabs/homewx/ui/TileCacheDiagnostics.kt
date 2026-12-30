@@ -10,8 +10,6 @@ import org.osmdroid.tileprovider.modules.IFilesystemCache
 import org.osmdroid.tileprovider.modules.SqlTileWriter
 import org.osmdroid.tileprovider.tilesource.ITileSource
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "TileCache"
@@ -105,40 +103,4 @@ class TimingTileWriter(private val delegate: IFilesystemCache, private val stats
             stats.recordSave(System.nanoTime() - start)
         }
     }
-}
-
-/**
- * Diagnostic: checks whether calling HttpURLConnection.disconnect() after each tile (as osmdroid's
- * TileDownloader does) stops connections being reused, so every tile pays a new TCP + TLS
- * handshake. Fetches [urls] once to warm the server's cache, then twice more in sequence -
- * disconnecting after each request, then just closing the stream (which lets the connection go
- * back to the pool) - and logs each request's time. If disconnect kills reuse, requests 2..n of
- * the "disconnect" pass stay as slow as request 1, while those of the "keep-alive" pass drop.
- * Blocking; call off the main thread.
- */
-fun probeConnectionReuse(urls: List<String>, userAgent: String) {
-    if (urls.size < 2) return
-    fun fetch(url: String, disconnect: Boolean): String {
-        val start = System.nanoTime()
-        val conn = URL(url).openConnection() as HttpURLConnection
-        return try {
-            conn.useCaches = false
-            conn.setRequestProperty("User-Agent", userAgent)
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
-            val code = conn.responseCode
-            val size = (if (code < 400) conn.inputStream else conn.errorStream)?.use { it.readBytes().size } ?: 0
-            "${(System.nanoTime() - start) / 1_000_000}ms(HTTP $code,${size}B)"
-        } catch (e: Exception) {
-            "${(System.nanoTime() - start) / 1_000_000}ms(${e.javaClass.simpleName})"
-        } finally {
-            if (disconnect) conn.disconnect()
-        }
-    }
-    urls.forEach { fetch(it, disconnect = true) } // warm server-side cache; also empties the pool
-    val withDisconnect = urls.map { fetch(it, disconnect = true) }
-    val keepAlive = urls.map { fetch(it, disconnect = false) }
-    ALog.i.msg(TAG, "probeConnectionReuse host=", URL(urls.first()).host)
-    ALog.i.msg(TAG, "  disconnect each (osmdroid): ", withDisconnect.joinToString(" "))
-    ALog.i.msg(TAG, "  keep-alive (pooled)       : ", keepAlive.joinToString(" "))
 }
