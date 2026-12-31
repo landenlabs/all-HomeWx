@@ -49,3 +49,6 @@ private/
 
 # WxData AAR - kept only on the local drive (needed to build the wxdata flavor), not in the repo
 wxdata*.aar
+
+# Local Nest data exports and analysis
+/data/
